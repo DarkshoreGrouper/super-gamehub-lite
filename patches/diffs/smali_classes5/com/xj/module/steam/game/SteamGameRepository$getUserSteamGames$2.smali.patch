@@ -1,0 +1,319 @@
+--- a/smali_classes5/com/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2.smali
++++ b/smali_classes5/com/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2.smali
+@@ -42,7 +42,10 @@
+         0x14,
+         0x1c,
+         0x29,
+-        0x2e
++        0x2e,
++        -0x1,
++        -0x1,
++        -0x1
+     }
+     m = "invokeSuspend"
+ .end annotation
+@@ -55,6 +58,13 @@
+ .field final synthetic $forceUpdate:Z
+ 
+ .field L$0:Ljava/lang/Object;
++
++# The display library can include Steam Family entries. Ownership callers use the default.
++.field includeFamily:Z
++
++.field steamAccount:Lcom/xj/steam/api/bean/SteamAccount;
++
++.field familyService:Lin/dragonbra/javasteam/rpc/service/FamilyGroups;
+ 
+ .field label:I
+ 
+@@ -110,6 +120,10 @@
+ 
+     invoke-direct {p1, v0, v1, p2}, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;-><init>(ZLcom/xj/module/steam/game/SteamGameRepository;Lkotlin/coroutines/Continuation;)V
+ 
++    iget-boolean v0, p0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->includeFamily:Z
++
++    iput-boolean v0, p1, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->includeFamily:Z
++
+     return-object p1
+ .end method
+ 
+@@ -182,6 +196,18 @@
+ 
+     const/16 v8, 0xa
+ 
++    const/4 v9, 0x5
++
++    if-eq v2, v9, :resume_family_client
++
++    const/4 v9, 0x6
++
++    if-eq v2, v9, :resume_family_group
++
++    const/4 v9, 0x7
++
++    if-eq v2, v9, :resume_shared_apps
++
+     if-eqz v2, :cond_4
+ 
+     if-eq v2, v7, :cond_3
+@@ -273,6 +299,8 @@
+     :goto_1
+     if-eqz v2, :cond_12
+ 
++    iput-object v2, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->steamAccount:Lcom/xj/steam/api/bean/SteamAccount;
++
+     iget-boolean v7, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->$forceUpdate:Z
+ 
+     if-nez v7, :cond_9
+@@ -345,50 +373,14 @@
+     goto :goto_3
+ 
+     :cond_8
+-    return-object v2
++    move-object v3, v2
++
++    goto/16 :merge_family_library
+ 
+     :cond_9
+-    new-instance v6, Lcom/xj/standalone/steam/data/db/tables/SteamUserTable;
+-
+-    move-object v9, v6
+-
+-    invoke-virtual {v2}, Lcom/xj/steam/api/bean/SteamAccount;->getId()Ljava/lang/Long;
+-
+-    move-result-object v10
+-
+-    invoke-virtual {v2}, Lcom/xj/steam/api/bean/SteamAccount;->getSteamId()J
+-
+-    move-result-wide v11
+-
+-    invoke-virtual {v2}, Lcom/xj/steam/api/bean/SteamAccount;->getAccountName()Ljava/lang/String;
+-
+-    move-result-object v13
+-
+-    invoke-virtual {v2}, Lcom/xj/steam/api/bean/SteamAccount;->getRefreshToken()Ljava/lang/String;
+-
+-    move-result-object v14
+-
+-    const/16 v24, 0xff0
+-
+-    const/16 v25, 0x0
+-
+-    const/4 v15, 0x0
+-
+-    const/16 v16, 0x0
+-
+-    const/16 v17, 0x0
+-
+-    const/16 v18, 0x0
+-
+-    const/16 v19, 0x0
+-
+-    const/16 v20, 0x0
+-
+-    const-wide/16 v21, 0x0
+-
+-    const/16 v23, 0x0
+-
+-    invoke-direct/range {v9 .. v25}, Lcom/xj/standalone/steam/data/db/tables/SteamUserTable;-><init>(Ljava/lang/Long;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJLjava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
++    invoke-static {v2}, Lcom/xj/module/steam/game/SteamFamilyLibrary;->userTable(Lcom/xj/steam/api/bean/SteamAccount;)Lcom/xj/standalone/steam/data/db/tables/SteamUserTable;
++
++    move-result-object v6
+ 
+     sget-object v7, Lcom/xj/standalone/steam/SteamAPI;->a:Lcom/xj/standalone/steam/SteamAPI;
+ 
+@@ -517,7 +509,7 @@
+     goto :goto_7
+ 
+     :cond_e
+-    return-object v3
++    goto :merge_family_library
+ 
+     :cond_f
+     move-object v3, v1
+@@ -530,7 +522,7 @@
+     move-result-object v3
+ 
+     :cond_11
+-    return-object v3
++    goto :merge_family_library
+ 
+     :cond_12
+     invoke-static {}, Lkotlin/collections/CollectionsKt;->m()Ljava/util/List;
+@@ -538,4 +530,176 @@
+     move-result-object v1
+ 
+     return-object v1
++
++    :merge_family_library
++    iget-boolean v2, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->includeFamily:Z
++
++    if-nez v2, :load_family_library
++
++    return-object v3
++
++    :load_family_library
++    iput-object v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->L$0:Ljava/lang/Object;
++
++    :try_start_family
++    iget-object v2, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->steamAccount:Lcom/xj/steam/api/bean/SteamAccount;
++
++    invoke-static {v2}, Lcom/xj/module/steam/game/SteamFamilyLibrary;->userTable(Lcom/xj/steam/api/bean/SteamAccount;)Lcom/xj/standalone/steam/data/db/tables/SteamUserTable;
++
++    move-result-object v2
++
++    sget-object v3, Lcom/xj/standalone/steam/SteamAPI;->a:Lcom/xj/standalone/steam/SteamAPI;
++
++    const/4 v4, 0x5
++
++    iput v4, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->label:I
++
++    invoke-virtual {v3, v2, v0}, Lcom/xj/standalone/steam/SteamAPI;->M(Lcom/xj/standalone/steam/data/db/tables/SteamUserTable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
++
++    move-result-object v2
++
++    if-ne v2, v1, :get_family_group
++
++    return-object v1
++
++    :resume_family_client
++    invoke-static/range {p1 .. p1}, Lkotlin/ResultKt;->b(Ljava/lang/Object;)V
++
++    move-object/from16 v2, p1
++
++    :get_family_group
++    check-cast v2, Lcom/xj/standalone/steam/wrapper/XjSteamClient;
++
++    iget-object v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->steamAccount:Lcom/xj/steam/api/bean/SteamAccount;
++
++    invoke-virtual {v3}, Lcom/xj/steam/api/bean/SteamAccount;->getSteamId()J
++
++    move-result-wide v3
++
++    invoke-static {v2, v3, v4}, Lcom/xj/module/steam/game/SteamFamilyLibrary;->service(Lcom/xj/standalone/steam/wrapper/XjSteamClient;J)Lin/dragonbra/javasteam/rpc/service/FamilyGroups;
++
++    move-result-object v2
++
++    if-eqz v2, :return_owned
++
++    iput-object v2, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->familyService:Lin/dragonbra/javasteam/rpc/service/FamilyGroups;
++
++    invoke-static {v2, v3, v4}, Lcom/xj/module/steam/game/SteamFamilyLibrary;->getGroup(Lin/dragonbra/javasteam/rpc/service/FamilyGroups;J)Lin/dragonbra/javasteam/types/AsyncJobSingle;
++
++    move-result-object v2
++
++    const/4 v3, 0x6
++
++    iput v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->label:I
++
++    invoke-virtual {v2, v0}, Lin/dragonbra/javasteam/types/AsyncJobSingle;->await(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
++
++    move-result-object v2
++
++    if-ne v2, v1, :get_shared_apps
++
++    return-object v1
++
++    :resume_family_group
++    invoke-static/range {p1 .. p1}, Lkotlin/ResultKt;->b(Ljava/lang/Object;)V
++
++    move-object/from16 v2, p1
++
++    :get_shared_apps
++    check-cast v2, Lin/dragonbra/javasteam/steam/handlers/steamunifiedmessages/callback/ServiceMethodResponse;
++
++    iget-object v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->familyService:Lin/dragonbra/javasteam/rpc/service/FamilyGroups;
++
++    invoke-static {v3, v2}, Lcom/xj/module/steam/game/SteamFamilyLibrary;->getApps(Lin/dragonbra/javasteam/rpc/service/FamilyGroups;Lin/dragonbra/javasteam/steam/handlers/steamunifiedmessages/callback/ServiceMethodResponse;)Lin/dragonbra/javasteam/types/AsyncJobSingle;
++
++    move-result-object v2
++
++    if-eqz v2, :return_owned
++
++    const/4 v3, 0x7
++
++    iput v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->label:I
++
++    invoke-virtual {v2, v0}, Lin/dragonbra/javasteam/types/AsyncJobSingle;->await(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
++
++    move-result-object v2
++
++    if-ne v2, v1, :merge_shared_apps
++
++    return-object v1
++
++    :resume_shared_apps
++    invoke-static/range {p1 .. p1}, Lkotlin/ResultKt;->b(Ljava/lang/Object;)V
++
++    move-object/from16 v2, p1
++
++    :merge_shared_apps
++    check-cast v2, Lin/dragonbra/javasteam/steam/handlers/steamunifiedmessages/callback/ServiceMethodResponse;
++
++    sget-object v3, Lcom/xj/standalone/steam/SteamAPI;->a:Lcom/xj/standalone/steam/SteamAPI;
++
++    invoke-virtual {v3}, Lcom/xj/standalone/steam/SteamAPI;->N()Ljava/lang/Long;
++
++    move-result-object v3
++
++    if-eqz v3, :account_changed
++
++    invoke-virtual {v3}, Ljava/lang/Long;->longValue()J
++
++    move-result-wide v3
++
++    iget-object v5, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->steamAccount:Lcom/xj/steam/api/bean/SteamAccount;
++
++    invoke-virtual {v5}, Lcom/xj/steam/api/bean/SteamAccount;->getSteamId()J
++
++    move-result-wide v5
++
++    cmp-long v7, v3, v5
++
++    if-nez v7, :account_changed
++
++    iget-object v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->L$0:Ljava/lang/Object;
++
++    check-cast v3, Ljava/util/List;
++
++    invoke-static {v3, v2}, Lcom/xj/module/steam/game/SteamFamilyLibrary;->merge(Ljava/util/List;Lin/dragonbra/javasteam/steam/handlers/steamunifiedmessages/callback/ServiceMethodResponse;)Ljava/util/List;
++
++    move-result-object v3
++    :try_end_family
++    .catch Ljava/lang/Exception; {:try_start_family .. :try_end_family} :family_failure
++
++    return-object v3
++
++    :family_failure
++    move-exception v2
++
++    # A cancelled Steam job can occur while the surrounding coroutine is active.
++    # Fall back in that case and propagate cancellation of the surrounding request.
++    invoke-virtual {v0}, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->getContext()Lkotlin/coroutines/CoroutineContext;
++
++    move-result-object v3
++
++    invoke-static {v3}, Lkotlinx/coroutines/JobKt;->l(Lkotlin/coroutines/CoroutineContext;)V
++
++    invoke-static {}, Lcom/xj/standalone/steam/wrapper/XjSteamClient;->M()Lin/dragonbra/javasteam/util/log/Logger;
++
++    move-result-object v3
++
++    const-string v4, "Steam Family library refresh failed"
++
++    invoke-virtual {v3, v4, v2}, Lin/dragonbra/javasteam/util/log/Logger;->debug(Ljava/lang/String;Ljava/lang/Throwable;)V
++
++    :return_owned
++    iget-object v3, v0, Lcom/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2;->L$0:Ljava/lang/Object;
++
++    check-cast v3, Ljava/util/List;
++
++    return-object v3
++
++    :account_changed
++    invoke-static {}, Lkotlin/collections/CollectionsKt;->m()Ljava/util/List;
++
++    move-result-object v3
++
++    return-object v3
+ .end method

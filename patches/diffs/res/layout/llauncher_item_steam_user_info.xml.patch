@@ -1,0 +1,8 @@
+--- a/res/layout/llauncher_item_steam_user_info.xml
++++ b/res/layout/llauncher_item_steam_user_info.xml
+@@ -19,5 +19,4 @@
+     </com.xj.common.view.focus.focus.view.FocusableFrameLayout>
+     <com.xj.common.view.focus.focus.view.FocusableFrameLayout android:id="@id/flFriendLand" android:visibility="gone" android:layout_width="@dimen/dp_77" android:layout_height="fill_parent" app:layout_constraintEnd_toEndOf="parent" app:shape_radius="@dimen/dp_8" app:shape_solidColor="@color/comm_black_292b30" />
+     <com.hjq.shape.view.ShapeTextView android:textSize="@dimen/mw_16sp" android:textStyle="bold" android:textColor="#fff0f0f0" android:id="@id/tv_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/mw_33dp" android:text="@string/steam_user_games_title" android:includeFontPadding="false" app:layout_constraintStart_toStartOf="@id/userInfoLandContainer" app:layout_constraintTop_toBottomOf="@id/userInfoLandContainer" />
+-    <com.hjq.shape.view.ShapeTextView android:textSize="@dimen/mw_12sp" android:textStyle="bold" android:textColor="#ff9da0a6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/mw_1dp" android:text="@string/steam_user_games_description" android:includeFontPadding="false" android:layout_marginStart="@dimen/mw_5dp" app:layout_constraintBottom_toBottomOf="@id/tv_name" app:layout_constraintStart_toEndOf="@id/tv_name" />
+ </com.xj.common.view.focus.focus.view.FocusableConstraintLayout>

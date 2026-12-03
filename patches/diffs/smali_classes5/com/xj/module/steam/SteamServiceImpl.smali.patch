@@ -1,0 +1,11 @@
+--- a/smali_classes5/com/xj/module/steam/SteamServiceImpl.smali
++++ b/smali_classes5/com/xj/module/steam/SteamServiceImpl.smali
+@@ -618,7 +618,7 @@
+ 
+     move-result-object v0
+ 
+-    invoke-virtual {v0, p1, p2}, Lcom/xj/module/steam/game/SteamGameRepository;->a(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
++    invoke-virtual {v0, p1, p2}, Lcom/xj/module/steam/game/SteamGameRepository;->displayLibrary(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+ 
+     move-result-object p1
+ 

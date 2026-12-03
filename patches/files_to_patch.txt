@@ -242,3 +242,7 @@ smali_classes4/com/winemu/core/controller/X11Controller$setupInputManager$1.smal
 smali_classes4/com/winemu/core/server/XServer.smali
 smali_classes4/com/winemu/ui/X11View.smali
 smali_classes4/com/winemu/ui/WinEmuInputConnection.smali
+res/layout/llauncher_item_steam_user_info.xml
+smali_classes5/com/xj/module/steam/SteamServiceImpl.smali
+smali_classes5/com/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2.smali
+smali_classes5/com/xj/module/steam/game/SteamGameRepository.smali
