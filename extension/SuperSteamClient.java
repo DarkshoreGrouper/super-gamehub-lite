@@ -1,6 +1,7 @@
 package com.xj.winemu.sidebar;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
@@ -8,11 +9,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.Toast;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,7 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 /** Optional Valve client for the per-game Steam Client Version picker. */
 public final class SuperSteamClient {
@@ -70,29 +68,29 @@ public final class SuperSteamClient {
         return new File(context.getFilesDir(), "super-steam-client-" + key);
     }
 
-    private static File directory() {
-        try {
-            // Use the stock component directory so Wine can map the drive and create links.
-            Class<?> type = Class.forName("com.winemu.openapi.WinAPI");
-            Object companion = type.getField("f").get(null);
-            Object api = companion.getClass().getMethod("a").invoke(companion);
-            File components = (File) type.getMethod("c").invoke(api);
-            return new File(components, "super-steam-" + BUILD);
-        } catch (ReflectiveOperationException | RuntimeException error) {
-            Log.w(TAG, "Component directory unavailable", error);
-            return null;
-        }
+    private static File directory(Context context) {
+        // ImageFs stores stock components here in both the UI and Wine processes.
+        return new File(context.getFilesDir(), "usr/home/components/super-steam-" + BUILD + "-2");
+    }
+
+    public static boolean installed(Context context) {
+        return ready(directory(context));
+    }
+
+    public static String rowHint(Context context) {
+        return installed(context) ? "" : "362 MB download from Valve";
     }
 
     private static boolean ready(File path) {
         return path != null && new File(path, "steam.exe").isFile()
             && new File(path, "steamclient64.dll").isFile()
+            && new File(path, "bin/cef/cef.win64/steamwebhelper.exe").isFile()
             && new File(path, ".super-installed").isFile();
     }
 
     public static String selectedPath(Context context, String gameId) {
         if (!selection(context, gameId).isFile()) return null;
-        File path = directory();
+        File path = directory(context);
         return ready(path) ? path.getAbsolutePath() : null;
     }
 
@@ -105,113 +103,114 @@ public final class SuperSteamClient {
         if (saved.isFile() && !saved.delete()) Log.w(TAG, "Could not clear Steam client selection");
     }
 
-    public static void addPickerChoice(Dialog dialog, String gameId) {
-        Context context = dialog.getContext();
-        int id = context.getResources().getIdentifier("flContainer", "id", context.getPackageName());
-        View existing = dialog.findViewById(id);
-        if (existing == null || !(existing.getParent() instanceof FrameLayout)) return;
-
-        FrameLayout root = (FrameLayout) existing.getParent();
-        int index = root.indexOfChild(existing);
-        root.removeViewAt(index);
-        existing.setTranslationX(0);
-        existing.setTranslationY(0);
-        LinearLayout options = new LinearLayout(context);
-        options.setOrientation(LinearLayout.VERTICAL);
-        options.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.addView(options, index, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-
-        boolean selected = selectedPath(context, gameId) != null;
-        Button choice = SuperControls.action(context,
-            selected ? NAME + "  ✓" : NAME, selected);
-        options.addView(choice, new LinearLayout.LayoutParams(-1, -2));
-        options.addView(existing, new LinearLayout.LayoutParams(-2, -2));
-        choice.setOnClickListener(view -> {
-            if (!ready(directory())) {
-                new android.app.AlertDialog.Builder(context)
-                    .setTitle(NAME)
-                    .setMessage("Download about 362 MB from Valve to use this client.")
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton("Download", (prompt, which) -> activate(dialog, gameId, choice))
-                    .show();
-            } else {
-                activate(dialog, gameId, choice);
+    public static void bindPickerRow(Dialog dialog, View row, String gameId) {
+        row.setOnClickListener(view -> {
+            Context context = dialog.getContext();
+            if (installed(context)) {
+                select(dialog, gameId);
+                return;
             }
+            new AlertDialog.Builder(context)
+                .setTitle(NAME)
+                .setMessage("Download 362 MB from Valve. Installation uses about 1 GB of storage.")
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("Download", (prompt, which) -> activate(dialog, gameId))
+                .show();
         });
     }
 
-    private static void activate(Dialog dialog, String gameId, Button choice) {
+    private static void select(Dialog dialog, String gameId) {
+        if (!dialog.isShowing()) return;
         Context context = dialog.getContext();
-        prepare(context, choice::setText, () -> {
-            if (!dialog.isShowing()) return;
-            try {
-                selection(context, gameId).createNewFile();
-            } catch (IOException error) {
-                Log.w(TAG, "Could not save Steam client selection", error);
-                choice.setText("Could not save selection. Tap to retry.");
-                return;
-            }
-            dialog.dismiss();
-            Toast.makeText(context, NAME + " selected", Toast.LENGTH_SHORT).show();
-            Context current = context;
-            while (current instanceof ContextWrapper && !(current instanceof Activity)) {
-                current = ((ContextWrapper) current).getBaseContext();
-            }
-            if (current instanceof Activity && !((Activity) current).isFinishing()) {
-                ((Activity) current).recreate();
+        try {
+            selection(context, gameId).createNewFile();
+        } catch (IOException error) {
+            Log.w(TAG, "Could not save Steam client selection", error);
+            Toast.makeText(context, "Could not save the Steam client selection.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        dialog.dismiss();
+        Context current = context;
+        while (current instanceof ContextWrapper && !(current instanceof Activity)) {
+            current = ((ContextWrapper) current).getBaseContext();
+        }
+        if (current instanceof Activity && !((Activity) current).isFinishing()) {
+            ((Activity) current).recreate();
+        }
+    }
+
+    private static void activate(Dialog picker, String gameId) {
+        AlertDialog progress = new AlertDialog.Builder(picker.getContext())
+            .setTitle(NAME)
+            .setMessage("Preparing download…")
+            .setPositiveButton(android.R.string.ok, null)
+            .setCancelable(false)
+            .create();
+        progress.show();
+        progress.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        prepare(picker.getContext(), progress::setMessage, failure -> {
+            if (failure == null) {
+                progress.dismiss();
+                select(picker, gameId);
+            } else {
+                progress.setMessage(failure);
+                progress.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
             }
         });
     }
 
     private static synchronized void prepare(Context context, Consumer<String> update,
-                                             Runnable installed) {
+                                             Consumer<String> complete) {
         if (installing) {
-            update.accept("The test client is already downloading.");
+            complete.accept("The client is already downloading.");
             return;
         }
-        File destination = directory();
-        if (destination == null) {
-            update.accept("Component storage is unavailable.");
-            return;
-        }
+        File destination = directory(context);
         if (ready(destination)) {
-            installed.run();
+            complete.accept(null);
             return;
         }
         installing = true;
         Handler main = new Handler(Looper.getMainLooper());
         INSTALLER.execute(() -> {
+            String failure = null;
             try {
                 install(destination.toPath(),
                     progress -> main.post(() -> update.accept(progress)));
-                main.post(installed);
             } catch (Exception error) {
                 Log.w(TAG, "Steam client installation failed", error);
-                main.post(() -> update.accept("Installation failed. Tap to retry."));
+                failure = "Installation failed. " + error.getMessage();
             } finally {
                 synchronized (SuperSteamClient.class) {
                     installing = false;
                 }
             }
+            String result = failure;
+            main.post(() -> complete.accept(result));
         });
     }
 
     private static void install(Path destination, Consumer<String> update) throws Exception {
-        Path staged = Files.createTempDirectory(destination.getParent(), "steam-install-");
+        Files.createDirectories(destination.getParent());
+        Path staged = Files.createTempDirectory(destination.getParent(), "super-steam-install-");
         try {
             for (int index = 0; index < PACKAGES.length; index++) {
                 update.accept("Installing Steam client (" + (index + 1) + "/" + PACKAGES.length + ")…");
                 String[] component = PACKAGES[index];
                 Path archive = Files.createTempFile(staged.getParent(), "steam-package-", ".zip");
                 try {
-                    download(component, archive);
+                    downloadWithRetry(component, archive);
                     extract(archive, staged);
+                } catch (IOException error) {
+                    String name = component[0].split("\\.zip", 2)[0];
+                    throw new IOException(name + " · " + error.getMessage(), error);
                 } finally {
                     Files.deleteIfExists(archive);
                 }
             }
             if (!Files.isRegularFile(staged.resolve("steam.exe"))
-                    || !Files.isRegularFile(staged.resolve("steamclient64.dll"))) {
+                    || !Files.isRegularFile(staged.resolve("steamclient64.dll"))
+                    || !Files.isRegularFile(staged.resolve("bin/cef/cef.win64/steamwebhelper.exe"))) {
                 throw new IOException("Steam executables are missing.");
             }
             Files.write(staged.resolve("steam.cfg"), (
@@ -224,13 +223,28 @@ public final class SuperSteamClient {
         }
     }
 
+    private static void downloadWithRetry(String[] component, Path archive) throws Exception {
+        try {
+            download(component, archive);
+        } catch (IOException first) {
+            Log.w(TAG, "Retrying " + component[0], first);
+            download(component, archive);
+        }
+    }
+
     private static void download(String[] component, Path archive) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(CDN + component[0]).openConnection();
         connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(30000);
         MessageDigest hash = MessageDigest.getInstance("SHA-256");
         long size = Long.parseLong(component[1]);
+        int status = connection.getResponseCode();
+        if (status != HttpURLConnection.HTTP_OK) {
+            connection.disconnect();
+            throw new IOException("Valve returned HTTP " + status + ".");
+        }
         try (InputStream in = new DigestInputStream(connection.getInputStream(), hash);
              OutputStream out = Files.newOutputStream(archive)) {
             byte[] buffer = new byte[65536];
@@ -254,22 +268,27 @@ public final class SuperSteamClient {
     }
 
     private static void extract(Path archive, Path destination) throws IOException {
-        // Valve appends package metadata to some ZIPs. The ZIP central directory is authoritative.
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
-            java.util.Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                Path target = destination.resolve(entry.getName()).normalize();
-                if (!target.startsWith(destination) || target.equals(destination)) {
-                    throw new IOException("Invalid archive path.");
-                }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(target);
-                    continue;
-                }
-                Files.createDirectories(target.getParent());
-                try (InputStream in = zip.getInputStream(entry)) {
-                    Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+        // Valve prefixes these signed packages with a 20-byte header. Read ZIP entries
+        // sequentially past it and normalize Windows paths before creating files.
+        try (DataInputStream raw = new DataInputStream(Files.newInputStream(archive))) {
+            raw.readFully(new byte[20]);
+            try (ZipInputStream zip = new ZipInputStream(raw)) {
+                ZipEntry entry = zip.getNextEntry();
+                if (entry == null) throw new IOException("No ZIP entries in the Valve package.");
+                while (entry != null) {
+                    String name = entry.getName().replace((char) 92, '/');
+                    Path target = destination.resolve(name).normalize();
+                    if (!target.startsWith(destination) || target.equals(destination)) {
+                        throw new IOException("Invalid archive path.");
+                    }
+                    if (entry.isDirectory() || name.endsWith("/")) {
+                        Files.createDirectories(target);
+                    } else {
+                        Files.createDirectories(target.getParent());
+                        Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    zip.closeEntry();
+                    entry = zip.getNextEntry();
                 }
             }
         }

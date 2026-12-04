@@ -1,0 +1,111 @@
+--- a/smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1.smali
++++ b/smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1.smali
+@@ -488,6 +488,108 @@
+     :cond_4
+     iget-object v3, v0, Lcom/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1;->this$0:Lcom/xj/winemu/settings/SelectAndDownloadDialog;
+ 
++    invoke-virtual {v3}, Lcom/xj/winemu/settings/SelectAndDownloadDialog;->D()I
++
++    move-result v5
++
++    sget-object v6, Lcom/xj/winemu/bean/PcSettingItemEntity;->Companion:Lcom/xj/winemu/bean/PcSettingItemEntity$Companion;
++
++    invoke-virtual {v6}, Lcom/xj/winemu/bean/PcSettingItemEntity$Companion;->getCONTENT_TYPE_STEAM_CLIENT()I
++
++    move-result v6
++
++    if-ne v5, v6, :super_steam_done
++
++    if-nez v4, :super_has_steam_list
++
++    invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
++
++    move-result-object v4
++
++    :super_has_steam_list
++    new-instance v7, Ljava/util/ArrayList;
++
++    invoke-direct {v7, v4}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
++
++    move-object v4, v7
++    invoke-virtual {v3}, Landroid/app/Dialog;->getContext()Landroid/content/Context;
++
++    move-result-object v6
++
++    iget-object v7, v3, Lcom/xj/winemu/settings/SelectAndDownloadDialog;->b:Ljava/lang/String;
++
++    invoke-static {v6, v7}, Lcom/xj/winemu/sidebar/SuperSteamClient;->selectedPath(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v7
++
++    new-instance v8, Lcom/xj/winemu/bean/DialogSettingListItemEntity;
++
++    invoke-direct {v8}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;-><init>()V
++
++    const v9, -0x534743
++
++    invoke-virtual {v8, v9}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setId(I)V
++
++    const-string v9, "Valve Steam (SteamClient023)"
++
++    invoke-virtual {v8, v9}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setTitle(Ljava/lang/String;)V
++
++    invoke-virtual {v8, v5}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setType(I)V
++
++    invoke-static {v6}, Lcom/xj/winemu/sidebar/SuperSteamClient;->rowHint(Landroid/content/Context;)Ljava/lang/String;
++
++    move-result-object v9
++
++    invoke-virtual {v8, v9}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setDesc(Ljava/lang/String;)V
++
++    invoke-static {v6}, Lcom/xj/winemu/sidebar/SuperSteamClient;->installed(Landroid/content/Context;)Z
++
++    move-result v9
++
++    invoke-virtual {v8, v9}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setDownloaded(Z)V
++
++    if-eqz v7, :super_append_steam_row
++
++    invoke-interface {v4}, Ljava/util/List;->iterator()Ljava/util/Iterator;
++
++    move-result-object v6
++
++    :super_clear_steam_selection
++    invoke-interface {v6}, Ljava/util/Iterator;->hasNext()Z
++
++    move-result v7
++
++    if-eqz v7, :super_focus_valve_steam
++
++    invoke-interface {v6}, Ljava/util/Iterator;->next()Ljava/lang/Object;
++
++    move-result-object v7
++
++    check-cast v7, Lcom/xj/winemu/bean/DialogSettingListItemEntity;
++
++    const/4 v9, 0x0
++
++    invoke-virtual {v7, v9}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setSelected(Z)V
++
++    goto :super_clear_steam_selection
++
++    :super_focus_valve_steam
++    const/4 v9, 0x1
++
++    invoke-virtual {v8, v9}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->setSelected(Z)V
++
++    invoke-interface {v4}, Ljava/util/List;->size()I
++
++    move-result v9
++
++    iput v9, v1, Lkotlin/jvm/internal/Ref$IntRef;->element:I
++
++    :super_append_steam_row
++    invoke-interface {v4, v8}, Ljava/util/List;->add(Ljava/lang/Object;)Z
++
++    :super_steam_done
++    iget-object v3, v0, Lcom/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1;->this$0:Lcom/xj/winemu/settings/SelectAndDownloadDialog;
++
+     invoke-virtual {v3}, Lcom/xj/winemu/settings/SelectAndDownloadDialog;->C()Lcom/xj/winemu/databinding/DialogListSecletBinding;
+ 
+     move-result-object v3

@@ -1,6 +1,26 @@
 --- a/smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
 +++ b/smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
-@@ -1712,6 +1712,19 @@
+@@ -565,6 +565,19 @@
+ 
+     invoke-virtual {v4, v2}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+ 
++    invoke-virtual {v0}, Lcom/xj/winemu/bean/DialogSettingListItemEntity;->getId()I
++
++    move-result v2
++
++    const v3, -0x534743
++
++    if-ne v2, v3, :super_stock_click
++
++    iget-object v2, p0, Lcom/xj/winemu/settings/SelectAndDownloadDialog;->b:Ljava/lang/String;
++
++    invoke-static {p0, v4, v2}, Lcom/xj/winemu/sidebar/SuperSteamClient;->bindPickerRow(Landroid/app/Dialog;Landroid/view/View;Ljava/lang/String;)V
++
++    :super_stock_click
+     sget-object p0, Lkotlin/Unit;->a:Lkotlin/Unit;
+ 
+     return-object p0
+@@ -1712,6 +1725,19 @@
  
      sget-object v2, Lcom/xj/winemu/bean/PcSettingItemEntity;->Companion:Lcom/xj/winemu/bean/PcSettingItemEntity$Companion;
  
