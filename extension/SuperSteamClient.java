@@ -119,7 +119,9 @@ public final class SuperSteamClient {
                 new File(prefixPath, "drive_c").toPath());
             linkGame(client, new File(originalSteamApps).toPath(), id);
             Log.i(TAG, "Starting Valve Steam from C: for app " + id);
-            return Arrays.asList("C:\\" + PREFIX_CLIENT + "\\steam.exe", "-applaunch", id);
+            // Use software rendering for the Steam sign-in UI inside the Wine container.
+            return Arrays.asList("C:\\" + PREFIX_CLIENT + "\\steam.exe", "-cef-disable-gpu",
+                "-applaunch", id);
         } catch (IOException error) {
             Log.e(TAG, "Unable to prepare writable Valve Steam install", error);
             throw new IllegalStateException("Could not prepare the Valve Steam install on C:. "
