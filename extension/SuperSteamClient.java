@@ -8,7 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
-import android.view.ViewGroup;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -112,12 +112,14 @@ public final class SuperSteamClient {
         if (existing == null || !(existing.getParent() instanceof FrameLayout)) return;
 
         FrameLayout root = (FrameLayout) existing.getParent();
-        ViewGroup.LayoutParams position = existing.getLayoutParams();
         int index = root.indexOfChild(existing);
         root.removeViewAt(index);
+        existing.setTranslationX(0);
+        existing.setTranslationY(0);
         LinearLayout options = new LinearLayout(context);
         options.setOrientation(LinearLayout.VERTICAL);
-        root.addView(options, index, position);
+        options.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.addView(options, index, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         boolean selected = selectedPath(context, gameId) != null;
         Button choice = SuperControls.action(context,
