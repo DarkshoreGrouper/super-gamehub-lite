@@ -1,0 +1,24 @@
+--- a/smali_classes4/com/winemu/core/server/log/LogHttpServer.smali
++++ b/smali_classes4/com/winemu/core/server/log/LogHttpServer.smali
+@@ -982,6 +982,10 @@
+ 
+     invoke-interface {v1, v2}, Ljava/util/concurrent/ExecutorService;->submit(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;
+ 
++    iget-object v2, p0, Lcom/winemu/core/server/log/LogHttpServer;->d:Ljava/util/concurrent/ConcurrentLinkedQueue;
++
++    invoke-static {v2}, Lcom/xj/winemu/sidebar/SuperLogHistory;->attach(Ljava/util/Queue;)V
++
+     iget v1, p0, Lcom/winemu/core/server/log/LogHttpServer;->f:I
+ 
+     new-instance v2, Ljava/lang/StringBuilder;
+@@ -1020,6 +1024,10 @@
+ 
+     iput-boolean v0, p0, Lcom/winemu/core/server/log/LogHttpServer;->e:Z
+ 
++    iget-object v0, p0, Lcom/winemu/core/server/log/LogHttpServer;->d:Ljava/util/concurrent/ConcurrentLinkedQueue;
++
++    invoke-static {v0}, Lcom/xj/winemu/sidebar/SuperLogHistory;->detach(Ljava/util/Queue;)V
++
+     :try_start_0
+     iget-object v0, p0, Lcom/winemu/core/server/log/LogHttpServer;->b:Ljava/net/ServerSocket;
+ 

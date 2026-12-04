@@ -239,6 +239,18 @@ public final class SuperDiagnostics {
             TextView title = text(c,"Super Gamehub Lite",20);
             title.setTextColor(CYAN); title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             column.addView(title);
+            Button showLogs = new Button(c);
+            showLogs.setText("Show logs");
+            showLogs.setAllCaps(false);
+            showLogs.setOnClickListener(v -> {
+                Activity owner = activity(c);
+                if (owner != null && !owner.isFinishing() && !owner.isDestroyed()) {
+                    SuperLogViewer viewer = new SuperLogViewer(owner);
+                    viewer.setOwnerActivity(owner);
+                    viewer.show();
+                }
+            });
+            column.addView(showLogs, new LinearLayout.LayoutParams(-1, -2));
             Switch backgroundToggle = new Switch(c);
             backgroundToggle.setText("Keep game online when switching apps");
             backgroundToggle.setTextColor(Color.WHITE);
