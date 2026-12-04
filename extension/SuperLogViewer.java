@@ -5,9 +5,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.Layout;
@@ -35,9 +33,8 @@ import java.util.regex.Pattern;
 
 /** A selectable snapshot of the same retained log entries shown by the WinEmu Log Server. */
 final class SuperLogViewer extends Dialog {
-    private static final int ACCENT = 0xff76e4ef;
-    private static final int MATCH = 0xff535922;
-    private static final int CURRENT_MATCH = 0xff166870;
+    private static final int MATCH = 0xff5d4d24;
+    private static final int CURRENT_MATCH = 0xff246d79;
 
     private final EditText query;
     private final Button search;
@@ -62,41 +59,45 @@ final class SuperLogViewer extends Dialog {
 
         LinearLayout content = new LinearLayout(getContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(10), dp(16), dp(14));
+        content.setPadding(dp(16), dp(12), dp(16), dp(16));
         content.setFocusableInTouchMode(true);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0xff142238);
-        background.setCornerRadius(dp(12));
-        content.setBackground(background);
+        content.setBackground(SuperControls.surface(getContext(), SuperControls.PANEL, SuperControls.EDGE, 14));
 
         LinearLayout header = row();
-        TextView title = label("WinEmu Logs");
-        title.setTextSize(20);
-        title.setTextColor(ACCENT);
+        TextView title = SuperControls.label(getContext(), "WinEmu Logs", 19, SuperControls.TEXT);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         header.addView(title, weighted());
         header.addView(iconButton("×", "Close log viewer", this::dismiss));
         content.addView(header);
 
-        LinearLayout toolbar = row();
+        LinearLayout searchGroup = row();
         query = new EditText(getContext());
         query.setSingleLine(true);
         query.setHint("Find in log");
-        query.setContentDescription("Find in log");
-        query.setTextColor(Color.WHITE);
-        query.setHintTextColor(0xffb3c3d6);
-        query.setTextSize(14);
         query.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        toolbar.addView(query, weighted());
-        search = button("Search", this::runSearch);
-        toolbar.addView(search);
-        View spacer = new View(getContext());
-        toolbar.addView(spacer, new LinearLayout.LayoutParams(dp(12), 1));
-        copy = button("Copy log", this::copyLog);
-        toolbar.addView(copy);
-        toolbar.addView(button("Refresh", this::refresh));
-        content.addView(toolbar);
+        SuperControls.input(query);
+        searchGroup.addView(query, weighted());
+        search = button("Search", true, this::runSearch);
+        appendButton(searchGroup, search);
+
+        LinearLayout actions = row();
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        copy = button("Copy log", false, this::copyLog);
+        actions.addView(copy);
+        appendButton(actions, button("Refresh", false, this::refresh));
+
+        if (availableWidth(activity) >= dp(520)) {
+            LinearLayout toolbar = row();
+            toolbar.addView(searchGroup, weighted());
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-2, -2);
+            actionParams.setMarginStart(dp(18));
+            toolbar.addView(actions, actionParams);
+            addSpaced(content, toolbar);
+        } else {
+            addSpaced(content, searchGroup);
+            addSpaced(content, actions);
+        }
         query.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId != EditorInfo.IME_ACTION_SEARCH) {
                 return false;
@@ -108,30 +109,35 @@ final class SuperLogViewer extends Dialog {
         });
 
         results = row();
-        resultCount = label("");
+        results.setPadding(dp(10), dp(4), dp(4), dp(4));
+        results.setBackground(SuperControls.surface(getContext(), SuperControls.INSET, SuperControls.EDGE, 8));
+        resultCount = SuperControls.label(getContext(), "", 13, SuperControls.MUTED);
         resultCount.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         results.addView(resultCount, weighted());
         previous = iconButton("↑", "Previous result", () -> moveMatch(-1));
         next = iconButton("↓", "Next result", () -> moveMatch(1));
-        results.addView(previous);
-        results.addView(next);
-        results.addView(iconButton("×", "Close search results", this::clearSearch));
+        appendButton(results, previous);
+        appendButton(results, next);
+        appendButton(results, iconButton("×", "Close search results", this::clearSearch));
         results.setVisibility(View.GONE);
-        content.addView(results);
+        addSpaced(content, results);
 
         scroll = new ScrollView(getContext());
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xff0c1524);
-        logView = label("");
+        scroll.setBackground(SuperControls.surface(getContext(), SuperControls.INSET, SuperControls.EDGE, 8));
+        scroll.setClipToOutline(true);
+        logView = SuperControls.label(getContext(), "", 12, SuperControls.TEXT);
         logView.setGravity(Gravity.TOP | Gravity.START);
-        logView.setTextSize(12);
         logView.setTypeface(Typeface.MONOSPACE);
         logView.setTextIsSelectable(true);
-        logView.setPadding(dp(10), dp(8), dp(10), dp(8));
+        logView.setPadding(dp(12), dp(10), dp(12), dp(10));
+        logView.setLineSpacing(dp(2), 1f);
         scroll.addView(logView, new ScrollView.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        content.addView(scroll, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout.LayoutParams logParams = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
+        logParams.topMargin = dp(10);
+        content.addView(scroll, logParams);
 
         query.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
@@ -148,6 +154,7 @@ final class SuperLogViewer extends Dialog {
         Window window = getWindow();
         window.setBackgroundDrawableResource(android.R.color.transparent);
         window.setGravity(Gravity.CENTER);
+        window.setDimAmount(0.64f);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
             | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         content.requestFocus();
@@ -157,11 +164,17 @@ final class SuperLogViewer extends Dialog {
     @Override
     protected void onStart() {
         super.onStart();
+        Activity owner = getOwnerActivity();
         DisplayMetrics metrics = getContext().getResources().getDisplayMetrics();
-        View decor = getOwnerActivity() == null ? null : getOwnerActivity().getWindow().getDecorView();
-        int width = decor != null && decor.getWidth() > 0 ? decor.getWidth() : metrics.widthPixels;
+        View decor = owner == null ? null : owner.getWindow().getDecorView();
+        int width = owner == null ? metrics.widthPixels : availableWidth(owner);
         int height = decor != null && decor.getHeight() > 0 ? decor.getHeight() : metrics.heightPixels;
-        getWindow().setLayout(Math.max(1, width - dp(24)), Math.round(height * 0.88f));
+        getWindow().setLayout(Math.min(dp(960), Math.max(1, width - dp(20))), Math.round(height * 0.88f));
+    }
+
+    private static int availableWidth(Activity activity) {
+        View decor = activity.getWindow().getDecorView();
+        return decor.getWidth() > 0 ? decor.getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
     }
 
     private LinearLayout row() {
@@ -174,35 +187,34 @@ final class SuperLogViewer extends Dialog {
         return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
     }
 
-    private TextView label(String value) {
-        TextView view = new TextView(getContext());
-        view.setTextColor(0xffe4ebf6);
-        view.setText(value);
-        return view;
+    private void appendButton(LinearLayout row, Button button) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.setMarginStart(dp(6));
+        row.addView(button, params);
     }
 
-    private Button button(String title, Runnable action) {
-        Button button = new Button(getContext());
-        button.setText(title);
-        button.setAllCaps(false);
-        button.setTextSize(13);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setPadding(dp(9), 0, dp(9), 0);
+    private void addSpaced(LinearLayout column, View row) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        column.addView(row, params);
+    }
+
+    private Button button(String title, boolean primary, Runnable action) {
+        Button button = SuperControls.action(getContext(), title, primary);
         button.setOnClickListener(view -> action.run());
         return button;
     }
 
     private Button iconButton(String icon, String description, Runnable action) {
-        Button button = button(icon, action);
-        button.setTextSize(20);
+        Button button = button(icon, false, action);
+        button.setTextSize(18);
         button.setMinimumWidth(dp(44));
         button.setContentDescription(description);
         return button;
     }
 
     private int dp(int value) {
-        return Math.round(value * getContext().getResources().getDisplayMetrics().density);
+        return SuperControls.dp(getContext(), value);
     }
 
     private void refresh() {

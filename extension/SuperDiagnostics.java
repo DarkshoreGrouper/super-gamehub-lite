@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -89,9 +90,8 @@ public final class SuperDiagnostics {
                 return;
             }
             final Context c = root.getContext();
-            final Button tab = new Button(c);
+            final Button tab = SuperControls.action(c, "SUPER", false);
             tab.setTag(TAB);
-            tab.setText("SUPER");
             tab.setTextSize(10);
             tab.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             tab.setTextColor(CYAN);
@@ -99,7 +99,7 @@ public final class SuperDiagnostics {
             tab.setMinWidth(0);
             tab.setMinimumWidth(0);
             tab.setContentDescription("Super Gamehub Lite diagnostics tab");
-            tab.setBackground(background(0xff142238, false));
+            tab.setBackground(SuperControls.interactive(c, SuperControls.PANEL, SuperControls.EDGE, 8));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c,48), dp(c,48));
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             lp.topMargin = dp(c,16);
@@ -116,7 +116,7 @@ public final class SuperDiagnostics {
                         View old = named(root,name);
                         if (old != null) old.setAlpha(0.45f);
                     }
-                    tab.setBackground(background(0xff20364d, true));
+                    tab.setBackground(SuperControls.interactive(c, 0xff2c4659, CYAN, 8));
                     panel.setVisibility(View.VISIBLE);
                     panel.bringToFront();
                     panel.refresh();
@@ -135,7 +135,7 @@ public final class SuperDiagnostics {
         if (panel == null || panel.getVisibility() != View.VISIBLE) return;
         panel.setVisibility(View.GONE);
         View tab = root.findViewWithTag(TAB);
-        if (tab != null) tab.setBackground(background(0xff142238, false));
+        if (tab != null) tab.setBackground(SuperControls.interactive(root.getContext(), SuperControls.PANEL, SuperControls.EDGE, 8));
         for (String name : new String[]{"sidebar_opt","sidebar_performance","sidebar_setting"}) {
             View old = named(root,name);
             if (old != null) old.setAlpha(1f);
@@ -204,19 +204,128 @@ public final class SuperDiagnostics {
         }
     }
 
+    private static LinearLayout vertical(Context context) {
+        LinearLayout view = new LinearLayout(context);
+        view.setOrientation(LinearLayout.VERTICAL);
+        return view;
+    }
+
+    private static LinearLayout section(LinearLayout parent, String title) {
+        Context context = parent.getContext();
+        LinearLayout card = vertical(context);
+        card.setPadding(dp(context,10),dp(context,9),dp(context,10),dp(context,10));
+        card.setBackground(SuperControls.surface(context, SuperControls.PANEL, SuperControls.EDGE, 12));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
+        params.bottomMargin = dp(context,10);
+        parent.addView(card, params);
+        TextView header = SuperControls.label(context, title, 16, SuperControls.TEXT);
+        header.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (Build.VERSION.SDK_INT >= 28) header.setAccessibilityHeading(true);
+        header.setPadding(dp(context,8),0,dp(context,8),dp(context,6));
+        card.addView(header);
+        return card;
+    }
+
+    private static void addInset(LinearLayout parent, View child) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin = dp(parent.getContext(),6);
+        parent.addView(child, params);
+    }
+
+    private static Button addAction(LinearLayout parent, String title, boolean primary) {
+        Button button = SuperControls.action(parent.getContext(), title, primary);
+        addInset(parent, button);
+        return button;
+    }
+
+    private static TextView detail(Context context, String value) {
+        TextView detail = SuperControls.label(context, value, 12, SuperControls.MUTED);
+        detail.setPadding(dp(context,4),dp(context,5),dp(context,4),dp(context,5));
+        detail.setLineSpacing(dp(context,2),1f);
+        return detail;
+    }
+
+    private static Expandable help(LinearLayout parent, String title, String explanation) {
+        Expandable help = new Expandable(parent.getContext(), title, false);
+        help.body.addView(detail(parent.getContext(), explanation));
+        addInset(parent, help);
+        return help;
+    }
+
+    private static final class Expandable extends LinearLayout {
+        private final String title;
+        private final LinearLayout header;
+        private final TextView label;
+        private final TextView arrow;
+        final LinearLayout body;
+        Runnable onChange;
+
+        Expandable(Context context, String title, boolean expanded) {
+            super(context);
+            this.title = title;
+            setOrientation(VERTICAL);
+            setBackground(SuperControls.surface(context, SuperControls.INSET, SuperControls.EDGE, 8));
+
+            header = new LinearLayout(context);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setMinimumHeight(dp(context,42));
+            header.setPadding(dp(context,10),dp(context,5),dp(context,10),dp(context,5));
+            header.setFocusable(true);
+            header.setBackground(SuperControls.interactive(context, SuperControls.INSET, 0, 8));
+            label = SuperControls.label(context, title, 13, SuperControls.TEXT);
+            header.addView(label,new LayoutParams(0,-2,1));
+            arrow = SuperControls.label(context, "", 17, SuperControls.ACCENT);
+            arrow.setGravity(Gravity.CENTER);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            header.addView(arrow,new LayoutParams(dp(context,24),-2));
+            addView(header, new LayoutParams(-1,-2));
+
+            body = vertical(context);
+            body.setPadding(dp(context,8),0,dp(context,8),dp(context,8));
+            addView(body, new LayoutParams(-1,-2));
+            setExpanded(expanded);
+            header.setOnClickListener(view -> {
+                setExpanded(!expanded());
+                if (onChange != null) onChange.run();
+            });
+        }
+
+        boolean expanded() {
+            return body.getVisibility() == View.VISIBLE;
+        }
+
+        void setSummary(String summary) {
+            String value = title + "\n" + summary;
+            if (!TextUtils.equals(label.getText(), value)) {
+                label.setText(value);
+                updateAccessibility();
+            }
+        }
+
+        private void setExpanded(boolean expanded) {
+            body.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            arrow.setText(expanded ? "▴" : "▾");
+            updateAccessibility();
+        }
+
+        private void updateAccessibility() {
+            if (Build.VERSION.SDK_INT >= 30) {
+                header.setStateDescription(expanded() ? "Expanded" : "Collapsed");
+            }
+            header.setContentDescription(label.getText());
+        }
+    }
+
     private static final class DiagnosticsPanel extends ScrollView implements Runnable {
         private final TextView counters;
         private final Switch toggle;
         private final Switch batchToggle;
-        private final Switch hudToggle;
         private final Switch cameraToggle;
         private final TextView cameraStatus;
         private final TextView backgroundStatus;
         private final Button learnTrigger;
         private final Button resetTrigger;
-        private final View reportsHeader;
-        private final View reportsArrow;
-        private final LinearLayout reports;
+        private final Expandable reports;
         private final TextView savedList;
         private final EditText label;
         private final SharedPreferences preferences;
@@ -230,18 +339,14 @@ public final class SuperDiagnostics {
             SuperMouseInput.setFixedPacing(preferences.getBoolean("batching_fixed_pacing",false));
             try { saved = new JSONArray(preferences.getString("reports", "[]")); }
             catch (JSONException e) { saved = new JSONArray(); }
-            setBackgroundColor(0xff101b2e);
+            setBackgroundColor(SuperControls.CANVAS);
             setFillViewport(true);
-            LinearLayout column = new LinearLayout(c);
-            column.setOrientation(LinearLayout.VERTICAL);
-            column.setPadding(dp(c,16),dp(c,14),dp(c,16),dp(c,14));
+            LinearLayout column = vertical(c);
+            column.setPadding(dp(c,12),dp(c,12),dp(c,12),dp(c,16));
             addView(column, new ScrollView.LayoutParams(-1,-2));
-            TextView title = text(c,"Super Gamehub Lite",20);
-            title.setTextColor(CYAN); title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-            column.addView(title);
-            Button showLogs = new Button(c);
-            showLogs.setText("Show logs");
-            showLogs.setAllCaps(false);
+
+            LinearLayout logs = section(column, "Game logs");
+            Button showLogs = addAction(logs, "Show logs", true);
             showLogs.setOnClickListener(v -> {
                 Activity owner = activity(c);
                 if (owner != null && !owner.isFinishing() && !owner.isDestroyed()) {
@@ -250,69 +355,44 @@ public final class SuperDiagnostics {
                     viewer.show();
                 }
             });
-            column.addView(showLogs, new LinearLayout.LayoutParams(-1, -2));
-            Switch backgroundToggle = new Switch(c);
-            backgroundToggle.setText("Keep game online when switching apps");
-            backgroundToggle.setTextColor(Color.WHITE);
-            backgroundToggle.setChecked(SuperBackground.enabled(c));
-            column.addView(backgroundToggle,new LinearLayout.LayoutParams(-1,-2));
-            backgroundToggle.setOnCheckedChangeListener((button,checked) -> { SuperBackground.setEnabled(c,checked); refresh(); });
-            Switch cpuToggle = new Switch(c);
-            cpuToggle.setText("Keep CPU awake while away (more battery)");
-            cpuToggle.setTextColor(Color.WHITE);
-            cpuToggle.setChecked(SuperBackground.cpuEnabled(c));
-            column.addView(cpuToggle,new LinearLayout.LayoutParams(-1,-2));
-            cpuToggle.setOnCheckedChangeListener((button,checked) -> { SuperBackground.setCpuEnabled(c,checked); refresh(); });
-            backgroundStatus = text(c,"",12);
-            column.addView(backgroundStatus);
-            column.addView(text(c,"Background mode keeps your active game running with a notification. GameScopeVK gets a temporary 5 FPS cap; your normal limit returns when you come back. Actual background FPS depends on the game/driver. The CPU option helps with screen-off sleep and increases battery use. Android battery restrictions and server inactivity logout still apply. Exit the game or turn off background mode to stop it.",12));
-            Button copyBackground = new Button(c);
-            copyBackground.setText("Copy background diagnostics");
-            copyBackground.setOnClickListener(v -> copyReport(c,SuperBackground.report(c)));
-            column.addView(copyBackground,new LinearLayout.LayoutParams(-1,-2));
-            hudToggle=new Switch(c);
-            hudToggle.setText("Diagnostics HUD"); hudToggle.setTextColor(Color.WHITE); hudToggle.setChecked(hudEnabled);
-            column.addView(hudToggle,new LinearLayout.LayoutParams(-1,dp(c,52)));
-            hudToggle.setOnCheckedChangeListener((button,checked) -> {
-                hudEnabled=checked; SuperInputStats.setLiveEnabled(checked);
-                preferences.edit().putBoolean("diagnostics_hud",checked).apply(); updateOverlay(c);
+
+            LinearLayout background = section(column, "Background play");
+            Switch backgroundToggle = SuperControls.toggle(c, "Keep game running in background",
+                SuperBackground.enabled(c));
+            background.addView(backgroundToggle);
+            backgroundToggle.setOnCheckedChangeListener((button,checked) -> {
+                SuperBackground.setEnabled(c,checked);
+                refresh();
             });
-            batchToggle = new Switch(c);
-            batchToggle.setText("Experimental mouse batching");
-            batchToggle.setTextColor(Color.WHITE);
-            batchToggle.setChecked(SuperMouseInput.isEnabled());
-            column.addView(batchToggle,new LinearLayout.LayoutParams(-1,dp(c,64)));
-            final int[] rates = {40,45,50,55,60,75,90,100};
-            int selectedRate = 4;
-            for (int i=0;i<rates.length;i++) if (rates[i]==SuperMouseInput.getRateHz()) selectedRate=i;
-            column.addView(choiceList(c,"Batching rate",new String[]{"40 Hz","45 Hz","50 Hz","55 Hz","60 Hz","75 Hz","90 Hz","100 Hz"},
-                selectedRate,index -> {
-                    SuperMouseInput.setRateHz(rates[index]);
-                    preferences.edit().putInt("batching_rate_hz",rates[index]).apply();
-                }),new LinearLayout.LayoutParams(-1,-2));
-            column.addView(choiceList(c,"Mouse delivery timing",new String[]{"Batch windows (original)","Fixed pacing (experimental)"},
-                SuperMouseInput.isFixedPacing()?1:0,index -> {
-                    SuperMouseInput.setFixedPacing(index==1);
-                    preferences.edit().putBoolean("batching_fixed_pacing",index==1).apply();
-                }),new LinearLayout.LayoutParams(-1,-2));
-            column.addView(text(c,"Batching starts enabled by default. Toggle, rate and timing choices are remembered. Fixed pacing sends pending movement on a regular schedule; idle ticks send nothing. Android scheduling may delay delivery.",12));
-            cameraToggle = new Switch(c);
-            cameraToggle.setText("Frame generation on camera-look gestures");
-            cameraToggle.setTextColor(Color.WHITE);
-            cameraToggle.setChecked(SuperCameraFrameGen.isEnabled());
-            column.addView(cameraToggle,new LinearLayout.LayoutParams(-1,dp(c,64)));
+            Switch cpuToggle = SuperControls.toggle(c, "Keep CPU awake", SuperBackground.cpuEnabled(c));
+            background.addView(cpuToggle);
+            cpuToggle.setOnCheckedChangeListener((button,checked) -> {
+                SuperBackground.setCpuEnabled(c,checked);
+                refresh();
+            });
+            Expandable backgroundHelp = help(background, "Help and status",
+                "Background play keeps the game running with a notification. With GameScopeVK, it caps background rendering at 5 FPS and restores your limit on return. Keeping the CPU awake helps when the screen is off and uses more battery. Android restrictions and server idle timeouts still apply.");
+            backgroundStatus = detail(c, "");
+            backgroundHelp.body.addView(backgroundStatus);
+            Button copyBackground = addAction(backgroundHelp.body, "Copy background diagnostics", false);
+            copyBackground.setOnClickListener(v -> copyReport(c,SuperBackground.report(c)));
+
+            LinearLayout camera = section(column, "Camera frame generation");
+            cameraToggle = SuperControls.toggle(c, "Enable camera frame generation",
+                SuperCameraFrameGen.isEnabled());
+            camera.addView(cameraToggle);
             final BhFrameGenSettings.Preset[] presets = BhFrameGenSettings.Preset.values();
             String[] presetLabels = new String[presets.length];
             for (int i=0; i<presets.length; i++) presetLabels[i] = presets[i].getLabel(c);
-            column.addView(choiceList(c,"Camera frame-gen preset",presetLabels,
+            camera.addView(choiceList(c,"Preset",presetLabels,
                 SuperCameraFrameGen.selectedPreset(c).ordinal(),index -> SuperCameraFrameGen.setPreset(c,presets[index])),
                 new LinearLayout.LayoutParams(-1,-2));
             final SuperCameraMotion.Trigger[] triggers = SuperCameraMotion.Trigger.values();
             String[] triggerLabels = {"Right mouse held + movement","Left mouse held + movement","Middle mouse held + movement",
                 "Left or right mouse held + movement","Learned key held + movement","Learned key toggle + movement"};
-            column.addView(choiceList(c,"Frame-gen trigger",triggerLabels,SuperCameraFrameGen.selectedTrigger(c).ordinal(),
+            camera.addView(choiceList(c,"Trigger",triggerLabels,SuperCameraFrameGen.selectedTrigger(c).ordinal(),
                 index -> { SuperCameraFrameGen.setTrigger(c,triggers[index]); refresh(); }),new LinearLayout.LayoutParams(-1,-2));
-            learnTrigger = new Button(c);
+            learnTrigger = addAction(camera, "Learn trigger key", false);
             learnTrigger.setOnClickListener(v -> {
                 if (SuperCameraFrameGen.isLearning()) SuperCameraFrameGen.cancelLearning();
                 else {
@@ -321,13 +401,12 @@ public final class SuperDiagnostics {
                 }
                 refresh();
             });
-            column.addView(learnTrigger,new LinearLayout.LayoutParams(-1,-2));
-            resetTrigger = new Button(c); resetTrigger.setText("Reset learned toggle state to OFF");
+            resetTrigger = addAction(camera, "Reset learned toggle", false);
             resetTrigger.setOnClickListener(v -> { SuperCameraFrameGen.resetTrigger(); refresh(); });
-            column.addView(resetTrigger,new LinearLayout.LayoutParams(-1,-2));
-            cameraStatus = text(c,"",12);
-            column.addView(cameraStatus);
-            column.addView(text(c,"Choose the button/key your game's camera uses. A latched mouse button counts as held. Key-toggle mode follows each press; reset its state if the game and trigger get out of sync. Left-button item dragging is suppressed except in explicit left-button trigger modes. Walking is not required. Cursor movement alone stays off. Stops on release or after 100 ms without movement. This detects input, not the game's camera angle. Requires GameScopeVK. Turning this feature off restores Performance-tab frame-generation settings.",12));
+            Expandable cameraHelp = help(camera, "Help and status",
+                "Choose the game’s camera button or key. Frame generation runs while you move the camera with the trigger held or toggled on. It stops on release or after 100 ms of inactivity. A latched mouse button counts as held. Left-button item dragging is ignored except in left-button trigger modes. If a learned toggle is out of sync, reset it here. This feature requires GameScopeVK and restores your Performance-tab settings when disabled.");
+            cameraStatus = detail(c, "");
+            cameraHelp.body.addView(cameraStatus);
             cameraToggle.setOnCheckedChangeListener((button,checked) -> {
                 if (checked && !SuperCameraFrameGen.supported(c)) {
                     Toast.makeText(c,"Camera frame generation requires the GameScopeVK driver",Toast.LENGTH_LONG).show();
@@ -337,54 +416,73 @@ public final class SuperDiagnostics {
                 SuperCameraFrameGen.setEnabled(c,checked);
                 refresh();
             });
-            reportsHeader = sidebarRow(c,"com.xj.winemu.view.SidebarClickItemView");
-            reportsArrow = named(reportsHeader,"iv_icon");
-            ((TextView)named(reportsHeader,"tv_name")).setText("Reports");
-            column.addView(reportsHeader,new LinearLayout.LayoutParams(-1,dp(c,56)));
-            reports = new LinearLayout(c);
-            reports.setOrientation(LinearLayout.VERTICAL);
-            int bodyBackground = c.getResources().getIdentifier("winemu_bg_mapping_rv","drawable",c.getPackageName());
-            if (bodyBackground != 0) reports.setBackgroundResource(bodyBackground);
-            reports.setPadding(dp(c,4),dp(c,4),dp(c,4),dp(c,4));
-            reports.setVisibility(preferences.getBoolean("reports_expanded",false) ? View.VISIBLE : View.GONE);
-            if (reportsArrow != null) reportsArrow.setRotation(reports.getVisibility() == View.VISIBLE ? 270f : 90f);
-            LinearLayout.LayoutParams reportsLayout = new LinearLayout.LayoutParams(-1,-2);
-            reportsLayout.bottomMargin = dp(c,8);
-            column.addView(reports,reportsLayout);
-            reportsHeader.setOnClickListener(v -> {
-                boolean expanded = reports.getVisibility() != View.VISIBLE;
-                reports.setVisibility(expanded ? View.VISIBLE : View.GONE);
-                if (reportsArrow != null) reportsArrow.animate().rotation(expanded ? 270f : 90f).setDuration(300).start();
-                preferences.edit().putBoolean("reports_expanded",expanded).apply();
-                refresh();
+
+            LinearLayout mouse = section(column, "Mouse batching");
+            batchToggle = SuperControls.toggle(c, "Enable mouse batching", SuperMouseInput.isEnabled());
+            mouse.addView(batchToggle);
+            final int[] rates = {40,45,50,55,60,75,90,100};
+            int selectedRate = 4;
+            for (int i=0;i<rates.length;i++) if (rates[i]==SuperMouseInput.getRateHz()) selectedRate=i;
+            mouse.addView(choiceList(c,"Batching rate",new String[]{"40 Hz","45 Hz","50 Hz","55 Hz","60 Hz","75 Hz","90 Hz","100 Hz"},
+                selectedRate,index -> {
+                    SuperMouseInput.setRateHz(rates[index]);
+                    preferences.edit().putInt("batching_rate_hz",rates[index]).apply();
+                }),new LinearLayout.LayoutParams(-1,-2));
+            mouse.addView(choiceList(c,"Mouse delivery timing",new String[]{"Batch windows (original)","Fixed pacing (experimental)"},
+                SuperMouseInput.isFixedPacing()?1:0,index -> {
+                    SuperMouseInput.setFixedPacing(index==1);
+                    preferences.edit().putBoolean("batching_fixed_pacing",index==1).apply();
+                }),new LinearLayout.LayoutParams(-1,-2));
+            help(mouse, "How batching works",
+                "Batching groups mouse movement before sending it to the game. Fixed pacing sends pending movement on a regular schedule and skips idle ticks. Android can still delay delivery. Your choices are remembered.");
+
+            LinearLayout diagnostics = section(column, "Input diagnostics");
+            Switch hudToggle = SuperControls.toggle(c, "Diagnostics HUD", hudEnabled);
+            diagnostics.addView(hudToggle);
+            hudToggle.setOnCheckedChangeListener((button,checked) -> {
+                hudEnabled=checked;
+                SuperInputStats.setLiveEnabled(checked);
+                preferences.edit().putBoolean("diagnostics_hud",checked).apply();
+                updateOverlay(c);
             });
-            reports.addView(text(c,"Mouse Input Diagnostics",16));
-            toggle = new Switch(c);
-            toggle.setText("Record + show overlay"); toggle.setTextColor(Color.WHITE);
-            toggle.setChecked(SuperInputStats.enabled);
-            reports.addView(toggle,new LinearLayout.LayoutParams(-1,dp(c,52)));
-            counters = text(c,"",13);
+            reports = new Expandable(c, "Mouse reports", preferences.getBoolean("reports_expanded",false));
+            addInset(diagnostics, reports);
+            reports.onChange = () -> {
+                preferences.edit().putBoolean("reports_expanded", reports.expanded()).apply();
+                refresh();
+            };
+            LinearLayout reportBody = reports.body;
+            toggle = SuperControls.toggle(c, "Record and show overlay", SuperInputStats.enabled);
+            reportBody.addView(toggle);
+            Expandable measurements = new Expandable(c, "Live measurements", false);
+            addInset(reportBody, measurements);
+            counters = detail(c, "");
             counters.setTypeface(Typeface.MONOSPACE);
-            reports.addView(counters);
-            Button reset = new Button(c); reset.setText("Reset measurements");
-            reports.addView(reset,new LinearLayout.LayoutParams(-1,-2));
-            Button copy = new Button(c); copy.setText("Copy report");
-            reports.addView(copy,new LinearLayout.LayoutParams(-1,-2));
+            measurements.body.addView(counters);
+            LinearLayout reportActions = new LinearLayout(c);
+            Button reset = SuperControls.action(c, "Reset", false);
+            reset.setContentDescription("Reset measurements");
+            reportActions.addView(reset, new LinearLayout.LayoutParams(0,-2,1));
+            Button copy = SuperControls.action(c, "Copy report", false);
+            LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0,-2,1);
+            copyParams.setMarginStart(dp(c,6));
+            reportActions.addView(copy, copyParams);
+            addInset(reportBody, reportActions);
+
             label = new EditText(c);
-            label.setTextColor(Color.WHITE);
-            label.setHintTextColor(0xffb7c5d8);
-            label.setHint("Test label / observed FPS (optional)");
+            label.setHint("Test label or FPS (optional)");
             label.setMaxLines(3);
-            reports.addView(label,new LinearLayout.LayoutParams(-1,-2));
-            Button save = new Button(c); save.setText("Stop + save report");
-            reports.addView(save,new LinearLayout.LayoutParams(-1,-2));
-            savedList = text(c,"",12);
-            reports.addView(savedList);
-            Button copyAll = new Button(c); copyAll.setText("Copy all saved reports");
-            reports.addView(copyAll,new LinearLayout.LayoutParams(-1,-2));
-            Button clear = new Button(c); clear.setText("Clear saved reports");
-            reports.addView(clear,new LinearLayout.LayoutParams(-1,-2));
-            reports.addView(text(c,"Choose batching ON or OFF before each test. Record, add a label/FPS, then Stop + save report. Enable recording again for a fresh test. Copy all saved reports when finished. Saved reports survive app updates. Collapsing Reports keeps recording active.\n\nNative movement counts are actual forwarded calls; incoming counts show the original traffic. Send time measures the native call, not total Wine or game latency.",12));
+            SuperControls.input(label);
+            addInset(reportBody, label);
+            Button save = addAction(reportBody, "Stop and save report", true);
+            Expandable savedReports = new Expandable(c, "Saved reports", false);
+            addInset(reportBody, savedReports);
+            savedList = detail(c, "");
+            savedReports.body.addView(savedList);
+            Button copyAll = addAction(savedReports.body, "Copy all saved reports", false);
+            Button clear = addAction(savedReports.body, "Clear saved reports", false);
+            help(reportBody, "How to record a test",
+                "Choose your batching settings, record a test, then stop and save it. Start recording again for another test. Collapsing the reports section keeps recording active. Incoming counts show the original input, and forwarded counts show native calls. Send time measures those calls.");
             batchToggle.setOnCheckedChangeListener((button,checked) -> {
                 SuperMouseInput.setEnabled(checked);
                 preferences.edit().putBoolean("batching_enabled",checked).apply();
@@ -449,12 +547,7 @@ public final class SuperDiagnostics {
             cameraStatus.setText(SuperCameraFrameGen.hudSummary()
                 + (SuperCameraFrameGen.supported(getContext()) ? "" : " · GameScopeVK unavailable"));
             if (batchToggle.isChecked() != SuperMouseInput.isEnabled()) batchToggle.setChecked(SuperMouseInput.isEnabled());
-            TextView reportDescription = (TextView)named(reportsHeader,"tv_desc");
-            reportDescription.setText(saved.length() + " saved" + (SuperInputStats.enabled ? " · recording" : ""));
-            reportDescription.setVisibility(View.VISIBLE);
-            reportsHeader.setContentDescription("Reports, " + saved.length() + " saved, "
-                + (reports.getVisibility() == View.VISIBLE ? "expanded" : "collapsed")
-                + (SuperInputStats.enabled ? ", recording" : ""));
+            reports.setSummary(saved.length() + " saved" + (SuperInputStats.enabled ? " · Recording" : ""));
             if (toggle.isChecked() != SuperInputStats.enabled) toggle.setChecked(SuperInputStats.enabled);
             counters.setText((SuperInputStats.enabled ? "RECORDING\n" : "STOPPED (last session)\n") + SuperInputStats.summary());
             StringBuilder list = new StringBuilder("Saved reports: " + saved.length());
