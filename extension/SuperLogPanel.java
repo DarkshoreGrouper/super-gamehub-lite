@@ -14,6 +14,7 @@ import android.text.style.BackgroundColorSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -133,7 +134,7 @@ public final class SuperLogPanel extends LinearLayout {
         results.setVisibility(View.GONE);
         addSpaced(this, results);
 
-        scroll = new ScrollView(getContext());
+        scroll = retained ? new InlineLogScrollView(context) : new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.setBackground(SuperControls.surface(getContext(), SuperControls.INSET, SuperControls.EDGE, 8));
         scroll.setClipToOutline(true);
@@ -145,17 +146,6 @@ public final class SuperLogPanel extends LinearLayout {
         logView.setLineSpacing(dp(2), 1f);
         scroll.addView(logView, new ScrollView.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        scroll.setOnTouchListener((view, event) -> {
-            if (retained && view.getParent() != null) {
-                int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    view.getParent().requestDisallowInterceptTouchEvent(true);
-                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    view.getParent().requestDisallowInterceptTouchEvent(false);
-                }
-            }
-            return false;
-        });
         LinearLayout.LayoutParams logParams = retained
             ? new LinearLayout.LayoutParams(-1, dp(300))
             : new LinearLayout.LayoutParams(-1, 0, 1);
@@ -355,6 +345,29 @@ public final class SuperLogPanel extends LinearLayout {
             Toast.makeText(getContext(), "Log copied", Toast.LENGTH_SHORT).show();
         } catch (RuntimeException error) {
             Toast.makeText(getContext(), "Could not copy the full log", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static final class InlineLogScrollView extends ScrollView {
+        InlineLogScrollView(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            ViewParent parent = getParent();
+            int action = event.getActionMasked();
+            // The selectable text can consume DOWN before an OnTouchListener on
+            // this ScrollView runs. Protect the gesture before dispatching it.
+            if (parent != null && action == MotionEvent.ACTION_DOWN
+                    && (canScrollVertically(-1) || canScrollVertically(1))) {
+                parent.requestDisallowInterceptTouchEvent(true);
+            }
+            boolean handled = super.dispatchTouchEvent(event);
+            if (parent != null && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                parent.requestDisallowInterceptTouchEvent(false);
+            }
+            return handled;
         }
     }
 }
