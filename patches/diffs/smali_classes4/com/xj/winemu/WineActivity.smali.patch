@@ -35,7 +35,42 @@
      :goto_1
      return-void
  .end method
-@@ -1833,6 +1834,98 @@
+@@ -802,1 +803,34 @@
++    const-string v5, "init_failed"
++
++    invoke-static {v4, v5}, Lkotlin/jvm/internal/Intrinsics;->b(Ljava/lang/Object;Ljava/lang/Object;)Z
++
++    move-result v5
++
++    if-eqz v5, :super_steam_init_title
++
++    invoke-virtual {p1}, Lcom/winemu/core/steam_agent/StatusData;->getDetails()Ljava/lang/String;
++
++    move-result-object v4
++
++    invoke-static {v4}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
++
++    move-result v5
++
++    if-nez v5, :super_steam_init_title
++
++    invoke-static {v4}, Lcom/xj/common/utils/SensitiveLogRedactor;->a(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v4
++
++    const-string v5, "\n"
++
++    invoke-virtual {v3, v5}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v3
++
++    invoke-virtual {v3, v4}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v3
++
++    :super_steam_init_title
+     invoke-virtual {v0, v3}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+@@ -1833,6 +1867,98 @@
      move-result-object p0
  
      return-object p0
@@ -134,7 +169,7 @@
  .end method
  
  .method public static synthetic u1(Lcom/xj/winemu/WineActivity;)Lkotlin/Unit;
-@@ -3333,6 +3426,8 @@
+@@ -3333,6 +3459,8 @@
  .method public dispatchTouchEvent(Landroid/view/MotionEvent;)Z
      .locals 0
  
@@ -143,7 +178,7 @@
      invoke-super {p0, p1}, Landroid/app/Activity;->dispatchTouchEvent(Landroid/view/MotionEvent;)Z
  
      move-result p1
-@@ -3473,15 +3568,15 @@
+@@ -3473,15 +3601,15 @@
  .end method
  
  .method public final g2(Z)V
@@ -163,7 +198,7 @@
  
      new-instance p1, Lcom/xj/pcvirtualbtn/inputcontrols/InputControlsManager;
  
-@@ -3555,15 +3650,90 @@
+@@ -3555,15 +3683,90 @@
  
      invoke-virtual {p1, v0}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
  
@@ -258,7 +293,7 @@
      return-void
  .end method
  
-@@ -4108,6 +4278,10 @@
+@@ -4108,6 +4311,10 @@
      .locals 10
  
      invoke-super {p0, p1}, Lcom/xj/common/view/focus/focus/app/FocusableAppCompatActivity;->onCreate(Landroid/os/Bundle;)V
@@ -269,7 +304,7 @@
  
      invoke-virtual {p0}, Lcom/xj/winemu/WineActivity;->S2()V
  
-@@ -5127,6 +5301,8 @@
+@@ -5127,6 +5334,8 @@
  .method public onDestroy()V
      .locals 1
  
@@ -278,7 +313,7 @@
      invoke-virtual {p0}, Lcom/xj/winemu/WineActivity;->x2()V
  
      :try_start_0
-@@ -5168,7 +5344,17 @@
+@@ -5168,7 +5377,17 @@
      const/4 v0, 0x0
  
      :cond_0
