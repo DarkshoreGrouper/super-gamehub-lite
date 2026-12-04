@@ -251,3 +251,4 @@ smali_classes4/com/winemu/core/server/log/LogHttpServer.smali
 smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$1$1.smali
 smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
 smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1.smali
+smali_classes4/com/winemu/core/server/environment/plugins/SteamGameLauncherKt.smali

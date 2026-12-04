@@ -18,10 +18,13 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
@@ -33,6 +36,7 @@ public final class SuperSteamClient {
     private static final String TAG = "SuperSteamClient";
     private static final String NAME = "Valve Steam (SteamClient023)";
     private static final String BUILD = "1794536281";
+    private static final String COMPONENT = "super-steam-" + BUILD + "-2";
     private static final String CDN = "https://cdn.cloudflare.steamstatic.com/client/";
     private static final ExecutorService INSTALLER = Executors.newSingleThreadExecutor();
     private static boolean installing;
@@ -70,7 +74,7 @@ public final class SuperSteamClient {
 
     private static File directory(Context context) {
         // ImageFs stores stock components here in both the UI and Wine processes.
-        return new File(context.getFilesDir(), "usr/home/components/super-steam-" + BUILD + "-2");
+        return new File(context.getFilesDir(), "usr/home/components/" + COMPONENT);
     }
 
     public static boolean installed(Context context) {
@@ -78,14 +82,28 @@ public final class SuperSteamClient {
     }
 
     public static String rowHint(Context context) {
-        return installed(context) ? "" : "362 MB download from Valve";
+        if (installed(context)) return "";
+        return hasPayload(directory(context)) ? "Repair Steam launcher" : "362 MB download from Valve";
     }
 
     private static boolean ready(File path) {
-        return path != null && new File(path, "steam.exe").isFile()
-            && new File(path, "steamclient64.dll").isFile()
+        return hasPayload(path)
+            && Files.isRegularFile(new File(path, "steam.exe").toPath(), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static boolean hasPayload(File path) {
+        return path != null && new File(path, "steamclient64.dll").isFile()
             && new File(path, "bin/cef/cef.win64/steamwebhelper.exe").isFile()
             && new File(path, ".super-installed").isFile();
+    }
+
+    public static boolean isValvePath(String path) {
+        return path != null && new File(path).getName().equals(COMPONENT);
+    }
+
+    public static List<String> launchArguments(int appId) {
+        Log.i(TAG, "Starting the Valve Steam executable for app " + appId);
+        return Arrays.asList("S:\\steam.exe", "-applaunch", Integer.toUnsignedString(appId));
     }
 
     public static String selectedPath(Context context, String gameId) {
@@ -110,11 +128,14 @@ public final class SuperSteamClient {
                 select(dialog, gameId);
                 return;
             }
+            boolean repair = hasPayload(directory(context));
             new AlertDialog.Builder(context)
                 .setTitle(NAME)
-                .setMessage("Download 362 MB from Valve. Installation uses about 1 GB of storage.")
+                .setMessage(repair
+                    ? "Restore Valve’s Steam launcher. Download about 2.4 MB."
+                    : "Download 362 MB from Valve. Installation uses about 1 GB of storage.")
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("Download", (prompt, which) -> activate(dialog, gameId))
+                .setPositiveButton(repair ? "Repair" : "Download", (prompt, which) -> activate(dialog, gameId))
                 .show();
         });
     }
@@ -175,8 +196,13 @@ public final class SuperSteamClient {
         INSTALLER.execute(() -> {
             String failure = null;
             try {
-                install(destination.toPath(),
-                    progress -> main.post(() -> update.accept(progress)));
+                if (hasPayload(destination)) {
+                    main.post(() -> update.accept("Restoring Valve’s Steam launcher…"));
+                    repairLauncher(destination.toPath());
+                } else {
+                    install(destination.toPath(),
+                        progress -> main.post(() -> update.accept(progress)));
+                }
             } catch (Exception error) {
                 Log.w(TAG, "Steam client installation failed", error);
                 failure = "Installation failed. " + error.getMessage();
@@ -188,6 +214,21 @@ public final class SuperSteamClient {
             String result = failure;
             main.post(() -> complete.accept(result));
         });
+    }
+
+    private static void repairLauncher(Path destination) throws Exception {
+        Path staged = Files.createTempDirectory(destination.getParent(), "super-steam-repair-");
+        try {
+            Path archive = staged.resolve("launcher.zip");
+            downloadWithRetry(PACKAGES[PACKAGES.length - 1], archive);
+            extract(archive, staged);
+            Path launcher = staged.resolve("steam.exe");
+            if (!Files.isRegularFile(launcher)) throw new IOException("Steam launcher is missing.");
+            Files.move(launcher, destination.resolve("steam.exe"),
+                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            removeTree(staged.toFile());
+        }
     }
 
     private static void install(Path destination, Consumer<String> update) throws Exception {
