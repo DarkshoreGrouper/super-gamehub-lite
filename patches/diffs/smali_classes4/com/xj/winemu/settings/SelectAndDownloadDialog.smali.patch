@@ -1,0 +1,22 @@
+--- a/smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
++++ b/smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
+@@ -1712,6 +1712,19 @@
+ 
+     sget-object v2, Lcom/xj/winemu/bean/PcSettingItemEntity;->Companion:Lcom/xj/winemu/bean/PcSettingItemEntity$Companion;
+ 
++    invoke-virtual {v2}, Lcom/xj/winemu/bean/PcSettingItemEntity$Companion;->getCONTENT_TYPE_STEAM_CLIENT()I
++
++    move-result v3
++
++    if-ne v0, v3, :super_not_steam
++
++    invoke-static {}, Lcom/blankj/utilcode/util/Utils;->a()Landroid/app/Application;
++
++    move-result-object v3
++
++    invoke-static {v3, v1}, Lcom/xj/winemu/sidebar/SuperSteamClient;->selectStock(Landroid/content/Context;Ljava/lang/String;)V
++
++    :super_not_steam
+     invoke-virtual {v2}, Lcom/xj/winemu/bean/PcSettingItemEntity$Companion;->getCONTENT_TYPE_TRANSLATOR()I
+ 
+     move-result v3

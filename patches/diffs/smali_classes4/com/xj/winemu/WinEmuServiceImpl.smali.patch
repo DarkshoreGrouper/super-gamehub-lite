@@ -1,0 +1,40 @@
+--- a/smali_classes4/com/xj/winemu/WinEmuServiceImpl.smali
++++ b/smali_classes4/com/xj/winemu/WinEmuServiceImpl.smali
+@@ -2589,6 +2589,37 @@
+ 
+     invoke-virtual {v9, v2}, Lcom/winemu/openapi/Config$SteamGameInfo;->F(Ljava/lang/String;)V
+ 
++    invoke-static {}, Lcom/blankj/utilcode/util/Utils;->a()Landroid/app/Application;
++
++    move-result-object v4
++
++    iget-object v2, v14, Lcom/xj/winemu/settings/PcGameSettingOperations;->a:Ljava/lang/String;
++
++    invoke-static {v4, v2}, Lcom/xj/winemu/sidebar/SuperSteamClient;->selectedPath(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v2
++
++    if-eqz v2, :super_stock_steam
++
++    invoke-virtual {v9, v2}, Lcom/winemu/openapi/Config$SteamGameInfo;->E(Ljava/lang/String;)V
++
++    const/4 v2, 0x0
++
++    invoke-virtual {v9, v2}, Lcom/winemu/openapi/Config$SteamGameInfo;->v(Z)V
++
++    move-object v6, v8
++
++    move-object v4, v13
++
++    move-object v13, v14
++
++    move-object v8, v9
++
++    move-object v9, v5
++
++    goto/16 :goto_1b
++
++    :super_stock_steam
+     invoke-virtual {v14}, Lcom/xj/winemu/settings/PcGameSettingOperations;->P0()Lcom/xj/winemu/bean/PcSettingDataEntity;
+ 
+     move-result-object v2

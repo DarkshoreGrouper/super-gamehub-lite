@@ -1,0 +1,18 @@
+--- a/smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$1$1.smali
++++ b/smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$1$1.smali
+@@ -271,5 +271,15 @@
+     const-string p1, ""
+ 
+     :goto_2
++    invoke-static {}, Lcom/blankj/utilcode/util/Utils;->a()Landroid/app/Application;
++
++    move-result-object v0
++
++    iget-object v1, p0, Lcom/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$1$1;->$gameId:Ljava/lang/String;
++
++    invoke-static {v0, v1, p1}, Lcom/xj/winemu/sidebar/SuperSteamClient;->selectedName(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object p1
++
+     return-object p1
+ .end method

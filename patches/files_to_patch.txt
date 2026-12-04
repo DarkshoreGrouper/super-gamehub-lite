@@ -162,6 +162,7 @@ smali_classes4/com/xj/common/view/tab/CommonTextTabLayout.smali
 smali_classes4/com/xj/game/ui/game_library/GameLibraryActivity.smali
 smali_classes4/com/xj/winemu/PcEmuSetupDialog.smali
 smali_classes4/com/xj/winemu/WineActivity.smali
+smali_classes4/com/xj/winemu/WinEmuServiceImpl.smali
 smali_classes4/com/xj/winemu/WinEmuServiceImpl$launchContainer$2$1$7.smali
 smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt.smali
 smali_classes4/com/xj/winemu/sidebar/SidebarControlsFragment.smali
@@ -247,3 +248,5 @@ smali_classes5/com/xj/module/steam/SteamServiceImpl.smali
 smali_classes5/com/xj/module/steam/game/SteamGameRepository$getUserSteamGames$2.smali
 smali_classes5/com/xj/module/steam/game/SteamGameRepository.smali
 smali_classes4/com/winemu/core/server/log/LogHttpServer.smali
+smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$1$1.smali
+smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
