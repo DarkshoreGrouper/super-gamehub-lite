@@ -17,14 +17,20 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
@@ -101,9 +107,116 @@ public final class SuperSteamClient {
         return path != null && new File(path).getName().equals(COMPONENT);
     }
 
-    public static List<String> launchArguments(int appId) {
-        Log.i(TAG, "Starting the Valve Steam executable for app " + appId);
-        return Arrays.asList("S:\\steam.exe", "-applaunch", Integer.toUnsignedString(appId));
+    private static final String PREFIX_CLIENT = "SuperSteam";
+    private static final Pattern INSTALL_DIR = Pattern.compile(
+        "(?im)^\\s*\"installdir\"\\s+\"([^\"\\r\\n]+)\"");
+
+    public static List<String> launchArguments(String componentPath, String prefixPath,
+                                               String originalSteamApps, int appId) {
+        try {
+            String id = Integer.toUnsignedString(appId);
+            Path client = preparePrefixClient(new File(componentPath).toPath(),
+                new File(prefixPath, "drive_c").toPath());
+            linkGame(client, new File(originalSteamApps).toPath(), id);
+            Log.i(TAG, "Starting Valve Steam from C: for app " + id);
+            return Arrays.asList("C:\\" + PREFIX_CLIENT + "\\steam.exe", "-applaunch", id);
+        } catch (IOException error) {
+            Log.e(TAG, "Unable to prepare writable Valve Steam install", error);
+            throw new IllegalStateException("Could not prepare the Valve Steam install on C:. "
+                + error.getMessage(), error);
+        }
+    }
+
+    private static synchronized Path preparePrefixClient(Path source, Path driveC) throws IOException {
+        if (!Files.isDirectory(driveC)) throw new IOException("Wine C: drive is unavailable.");
+        Path client = driveC.resolve(PREFIX_CLIENT);
+        if (!ready(client.toFile())) {
+            Path staging = Files.createTempDirectory(driveC, "super-steam-setup-");
+            try {
+                Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
+                    @Override
+                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attributes)
+                            throws IOException {
+                        Path relative = source.relativize(dir);
+                        if (!source.equals(dir) && excludedSeedEntry(relative)) {
+                            return FileVisitResult.SKIP_SUBTREE;
+                        }
+                        Files.createDirectories(staging.resolve(relative));
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
+                            throws IOException {
+                        Path relative = source.relativize(file);
+                        if (attributes.isRegularFile() && !excludedSeedEntry(relative)) {
+                            Files.copy(file, staging.resolve(relative));
+                        }
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+                if (!ready(staging.toFile())) throw new IOException("Steam client files are incomplete.");
+                Files.move(staging, client, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                removeTree(staging.toFile());
+            }
+        }
+
+        Path probe = Files.createTempFile(client, "super-write-test-", ".tmp");
+        Files.delete(probe);
+        return client;
+    }
+
+    private static boolean excludedSeedEntry(Path relative) {
+        switch (relative.getName(0).toString().toLowerCase(Locale.ROOT)) {
+            case "steamapps":
+            case "config":
+            case "userdata":
+            case "logs":
+            case "dumps":
+            case "appcache":
+            case "steamapps_bak":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static synchronized void linkGame(Path client, Path sourceSteamApps, String appId)
+            throws IOException {
+        String name = "appmanifest_" + appId + ".acf";
+        Path sourceManifest = sourceSteamApps.resolve(name);
+        if (!Files.isRegularFile(sourceManifest)) {
+            throw new IOException("GameHub’s Steam manifest is missing.");
+        }
+        Matcher match = INSTALL_DIR.matcher(new String(Files.readAllBytes(sourceManifest),
+            java.nio.charset.StandardCharsets.UTF_8));
+        if (!match.find()) throw new IOException("The Steam manifest has no install folder.");
+        String folder = match.group(1);
+        if (folder.equals(".") || folder.equals("..") || folder.contains("/")
+                || folder.contains("\\") || folder.contains(":")) {
+            throw new IOException("Invalid game install folder.");
+        }
+        Path sourceGame = sourceSteamApps.resolve("common").resolve(folder).toRealPath();
+        Path steamApps = client.resolve("steamapps");
+        Path destination = steamApps.resolve("common").resolve(folder);
+        Files.createDirectories(destination.getParent());
+        if (!Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            Files.createSymbolicLink(destination, sourceGame);
+        } else if (!Files.isSameFile(destination, sourceGame)) {
+            throw new IOException("Steam already has a different game folder for this title.");
+        }
+
+        Path manifest = steamApps.resolve(name);
+        if (!Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
+            Path staged = Files.createTempFile(steamApps, "appmanifest-", ".tmp");
+            try {
+                Files.copy(sourceManifest, staged, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(staged, manifest, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(staged);
+            }
+        }
     }
 
     public static String selectedPath(Context context, String gameId) {
