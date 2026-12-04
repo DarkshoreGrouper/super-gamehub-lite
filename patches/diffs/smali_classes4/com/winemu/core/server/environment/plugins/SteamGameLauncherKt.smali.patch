@@ -1,0 +1,90 @@
+--- a/smali_classes4/com/winemu/core/server/environment/plugins/SteamGameLauncherKt.smali
++++ b/smali_classes4/com/winemu/core/server/environment/plugins/SteamGameLauncherKt.smali
+@@ -329,6 +329,27 @@
+
+     move-result-object v1
+
++    invoke-static {v1, p0}, Lcom/xj/winemu/sidebar/SuperSteamClient;->deployedWindowsPath(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v2
++
++    if-eqz v2, :super_stock_executable
++
++    const-string v0, "\""
++
++    invoke-virtual {v0, v2}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    const-string v1, "\\steam.exe\" "
++
++    invoke-virtual {v0, v1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v0
++
++    goto :super_executable_ready
++
++    :super_stock_executable
+     invoke-virtual {v0, v1, p0}, Lcom/winemu/core/utils/WinUtils;->a(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+     move-result-object v0
+@@ -347,6 +368,7 @@
+
+     move-result-object v0
+
++    :super_executable_ready
+     invoke-virtual {p1}, Lcom/winemu/openapi/Config$SteamGameInfo;->l()Ljava/lang/String;
+
+     move-result-object v1
+@@ -1613,9 +1635,18 @@
+
+     move-result-object v2
+
++    invoke-static {v2, p1}, Lcom/xj/winemu/sidebar/SuperSteamClient;->deployedWindowsPath(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v3
++
++    if-nez v3, :super_library_path
++
+     invoke-virtual {v1, v2, p1}, Lcom/winemu/core/utils/WinUtils;->a(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+-    move-result-object p1
++    move-result-object v3
++
++    :super_library_path
++    move-object p1, v3
+
+     invoke-static {p0}, Lcom/winemu/core/server/environment/plugins/SteamGameLauncherKt;->e(Ljava/io/File;)Ljava/lang/String;
+
+@@ -2601,8 +2632,23 @@
+     move-result-object v0
+
+     :cond_0
++    invoke-virtual {p1}, Lcom/winemu/openapi/Config$SteamGameInfo;->o()Ljava/lang/String;
++
++    move-result-object v1
++
++    invoke-static {v1, p2}, Lcom/xj/winemu/sidebar/SuperSteamClient;->deployForLaunch(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v4
++
++    if-eqz v4, :super_setup_library
++
++    invoke-virtual {p1, v4}, Lcom/winemu/openapi/Config$SteamGameInfo;->E(Ljava/lang/String;)V
++
++    :super_setup_library
+     invoke-static {p0, p2, p1, v0}, Lcom/winemu/core/server/environment/plugins/SteamGameLauncherKt;->m(Lcom/winemu/core/server/environment/plugins/ProgramLauncher;Ljava/lang/String;Lcom/winemu/openapi/Config$SteamGameInfo;Ljava/lang/String;)V
+
++    if-nez v4, :super_launcher_ready
++
+     invoke-virtual {p1}, Lcom/winemu/openapi/Config$SteamGameInfo;->m()Ljava/lang/String;
+
+     move-result-object v1
+@@ -2635,6 +2681,7 @@
+
+     invoke-static {v1, v2}, Lcom/winemu/core/utils/FileUtils;->o(Ljava/io/File;Ljava/io/File;)Z
+
++    :super_launcher_ready
+     invoke-virtual {p3}, Lcom/winemu/openapi/Config;->b()Ljava/lang/String;
+
+     move-result-object p3

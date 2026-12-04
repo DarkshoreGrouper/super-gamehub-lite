@@ -137,6 +137,7 @@ smali_classes4/com/uc/crashsdk/a/g.smali
 smali_classes4/com/uc/crashsdk/b.smali
 smali_classes4/com/uc/crashsdk/export/CrashApi.smali
 smali_classes4/com/winemu/core/controller/X11Controller.smali
+smali_classes4/com/winemu/core/server/environment/plugins/SteamGameLauncherKt.smali
 smali_classes4/com/winemu/openapi/WinUIBridge.smali
 smali_classes4/com/xiaoji/egggame/wxapi/WXEntryActivity$getWXUserInfo$1.smali
 smali_classes4/com/xiaoji/module/operations/key/ConfigData.smali

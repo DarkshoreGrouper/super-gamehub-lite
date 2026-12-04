@@ -16,9 +16,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.concurrent.Executors;
@@ -30,6 +34,9 @@ public final class SuperSteamClient {
     private static final String TAG = "SuperSteamClient";
     private static final String NAME = "GameHub Steam 0403 (SteamClient023)";
     private static final String COMPONENT = "super-steam-0403-agent2";
+    private static final String PREFIX_STEAM = "drive_c/Program Files (x86)/Steam";
+    private static final String WINDOWS_STEAM = "C:\\Program Files (x86)\\Steam";
+    private static final String DEPLOYED = ".super-steam-0403-agent2";
     private static final String COMPONENTS_URL = "https://github.com/The412Banner/bannerhub-api/"
         + "releases/download/Components/";
     private static final ExecutorService INSTALLER = Executors.newSingleThreadExecutor();
@@ -66,6 +73,111 @@ public final class SuperSteamClient {
 
     public static String agentPath(String componentPath) {
         return new File(componentPath, "agent").getAbsolutePath();
+    }
+
+    /** Returns the installed Unix directory for 0403, or null for a stock client. */
+    public static synchronized String deployForLaunch(String componentPath, String prefixPath) {
+        File component = new File(componentPath);
+        if (!COMPONENT.equals(component.getName())) return null;
+        try {
+            if (!ready(component)) throw new IOException("The Steam 0403 download is incomplete.");
+            Path steam = prefixSteam(prefixPath);
+            Path driveC = new File(prefixPath, "drive_c").toPath().toRealPath();
+            if (Files.exists(steam.getParent(), LinkOption.NOFOLLOW_LINKS)
+                    && !steam.getParent().toRealPath().startsWith(driveC)) {
+                throw new IOException("The Steam destination is outside the Wine C: drive.");
+            }
+            if (!isDeployed(steam)) deploy(component.toPath(), steam);
+            Log.i(TAG, "Starting SteamAgent2 from " + WINDOWS_STEAM);
+            return steam.toString();
+        } catch (IOException error) {
+            Log.e(TAG, "Could not deploy Steam 0403 into the Wine prefix", error);
+            throw new IllegalStateException("Could not deploy Steam 0403. " + error.getMessage(), error);
+        }
+    }
+
+    public static String deployedWindowsPath(String unixPath, String prefixPath) {
+        Path steam = prefixSteam(prefixPath);
+        return steam.toString().equals(unixPath) && isDeployed(steam) ? WINDOWS_STEAM : null;
+    }
+
+    private static Path prefixSteam(String prefixPath) {
+        return new File(prefixPath, PREFIX_STEAM).toPath().toAbsolutePath().normalize();
+    }
+
+    private static boolean isDeployed(Path steam) {
+        return Files.isDirectory(steam, LinkOption.NOFOLLOW_LINKS)
+            && Files.isRegularFile(steam.resolve(DEPLOYED), LinkOption.NOFOLLOW_LINKS)
+            && Files.isRegularFile(steam.resolve("steam.exe"), LinkOption.NOFOLLOW_LINKS)
+            && Files.isRegularFile(steam.resolve("steamclient64.dll"), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static void deploy(Path component, Path steam) throws IOException {
+        Path parent = steam.getParent();
+        Files.createDirectories(parent);
+        Path staged = Files.createTempDirectory(parent, "super-steam-0403-");
+        try {
+            Files.walkFileTree(component, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attributes)
+                        throws IOException {
+                    Path relative = component.relativize(dir);
+                    if (excludedFromDeploy(relative)) return FileVisitResult.SKIP_SUBTREE;
+                    Files.createDirectories(staged.resolve(relative));
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
+                        throws IOException {
+                    Path relative = component.relativize(file);
+                    if (attributes.isRegularFile() && !excludedFromDeploy(relative)) {
+                        Files.copy(file, staged.resolve(relative));
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            Files.copy(component.resolve("agent/SteamAgent.exe"), staged.resolve("steam.exe"));
+            Files.createFile(staged.resolve(DEPLOYED));
+
+            Path backup = parent.resolve("Steam.super-backup");
+            boolean replaced = Files.exists(steam, LinkOption.NOFOLLOW_LINKS);
+            if (replaced) {
+                if (Files.exists(backup, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("A Steam folder and its backup already exist in Program Files (x86).");
+                }
+                Files.move(steam, backup, StandardCopyOption.ATOMIC_MOVE);
+            }
+            try {
+                Files.move(staged, steam, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException error) {
+                if (replaced) {
+                    try {
+                        Files.move(backup, steam, StandardCopyOption.ATOMIC_MOVE);
+                    } catch (IOException restoreError) {
+                        error.addSuppressed(restoreError);
+                    }
+                }
+                throw error;
+            }
+        } finally {
+            removeTree(staged.toFile());
+        }
+    }
+
+    private static boolean excludedFromDeploy(Path relative) {
+        switch (relative.getName(0).toString()) {
+            case "agent":
+            case "steamapps":
+            case "userdata":
+            case "logs":
+            case ".super-installed":
+            case ".DS_Store":
+            case "GameOverlayRenderer.log":
+                return true;
+            default:
+                return false;
+        }
     }
 
     public static String selectedPath(Context context, String gameId) {
