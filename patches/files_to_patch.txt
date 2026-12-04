@@ -15,6 +15,7 @@ res/layout/dialog_hid_model_popup.xml
 res/layout/dialog_no_support_model_popup.xml
 res/layout/edit_pro_file_name_dialog.xml
 res/layout/env_params_input_dialog_layout.xml
+res/layout/item_setting_input_et.xml
 res/layout/llauncher_activity_gamedetail.xml
 res/layout/llauncher_activity_guide_button_a.xml
 res/layout/llauncher_activity_guide_game_pad_cover_1.xml
@@ -251,3 +252,4 @@ smali_classes4/com/winemu/core/server/log/LogHttpServer.smali
 smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$1$1.smali
 smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
 smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1.smali
+smali_classes4/com/xj/winemu/settings/holder/InputTypeViewHolder.smali
