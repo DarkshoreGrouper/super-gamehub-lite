@@ -10,7 +10,6 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
-import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,28 +21,17 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /** Optional Valve client for the per-game Steam Client Version picker. */
 public final class SuperSteamClient {
     private static final String TAG = "SuperSteamClient";
-    private static final String NAME = "GameHub Steam (SteamClient023)";
-    private static final String COMPONENT = "super-steam-agent-1794536281";
-    private static final String STOCK_URL = "https://github.com/Producdevity/gamehub-lite-api/"
-        + "releases/download/Components/steam_9866233.tar.zst";
-    private static final String RUNTIME_URL = "https://cdn.cloudflare.steamstatic.com/client/"
-        + "bins_win64.zip.119a215939f1426cff28bdf03a5c55fcd865720c";
-    private static final String[] RUNTIME_FILES = {
-        "steamclient.dll", "steamclient64.dll",
-        "tier0_s.dll", "tier0_s64.dll", "vstdlib_s.dll", "vstdlib_s64.dll"
-    };
+    private static final String NAME = "GameHub Steam 0403 (SteamClient023)";
+    private static final String COMPONENT = "super-steam-0403-agent2";
+    private static final String COMPONENTS_URL = "https://github.com/The412Banner/bannerhub-api/"
+        + "releases/download/Components/";
     private static final ExecutorService INSTALLER = Executors.newSingleThreadExecutor();
     private static boolean installing;
 
@@ -66,12 +54,18 @@ public final class SuperSteamClient {
     }
 
     public static String rowHint(Context context) {
-        return installed(context) ? "" : "107 MB download";
+        return installed(context) ? "" : "66 MB download";
     }
 
     private static boolean ready(File path) {
-        if (!new File(path, ".super-installed").isFile()) return false;
-        return Arrays.stream(RUNTIME_FILES).allMatch(name -> new File(path, name).isFile());
+        return new File(path, ".super-installed").isFile()
+            && new File(path, "steamclient64.dll").isFile()
+            && new File(path, "steamclient.dll").isFile()
+            && new File(path, "agent/SteamAgent.exe").isFile();
+    }
+
+    public static String agentPath(String componentPath) {
+        return new File(componentPath, "agent").getAbsolutePath();
     }
 
     public static String selectedPath(Context context, String gameId) {
@@ -98,7 +92,7 @@ public final class SuperSteamClient {
             }
             new AlertDialog.Builder(context)
                 .setTitle(NAME)
-                .setMessage("Download the GameHub component and the updated Steam runtime (107 MB).")
+                .setMessage("Download the GameHub Steam 0403 runtime and SteamAgent2 (66 MB).")
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton("Download", (prompt, which) -> activate(dialog, gameId))
                 .show();
@@ -179,29 +173,30 @@ public final class SuperSteamClient {
         Files.createDirectories(destination.getParent());
         Path staged = Files.createTempDirectory(destination.getParent(), "super-steam-install-");
         try {
-            Path component = staged.resolve("component");
-            Files.createDirectory(component);
-            Path stockArchive = staged.resolve("stock.tar.zst");
-            update.accept("Downloading the GameHub Steam component…");
-            downloadWithRetry(STOCK_URL, 41821882L,
-                "9e70b20fcf90ec9ea37b5e0e271c14031d9856cbfc384ee66c3a00396b17f59a", stockArchive);
-            extractStock(stockArchive, component);
-            Files.delete(stockArchive);
+            Path prefix = staged.resolve("prefix");
+            Files.createDirectory(prefix);
+            Path archive = staged.resolve("component.tzst");
+            update.accept("Downloading Steam 0403…");
+            downloadWithRetry(COMPONENTS_URL + "08c498cef5c15d710d253681751068c1.tzst", 64897035L,
+                "51f7f438b0442568d64c6b8173e6d9186468a89f4490c34650745c61ed6427a4", archive);
+            extractComponent(archive, prefix);
+            Path component = prefix.resolve("drive_c/Program Files (x86)/Steam");
+            Path agent = component.resolve("agent");
+            Files.createDirectory(agent);
 
-            Path runtimeArchive = staged.resolve("runtime.zip");
-            update.accept("Downloading the SteamClient023 runtime…");
-            downloadWithRetry(RUNTIME_URL, 64658652L,
-                "5c9337cc6712adc696db81d483cc63663559bcf8604539f6b745883f505526d6", runtimeArchive);
-            update.accept("Installing the Steam runtime…");
-            extractRuntime(runtimeArchive, component);
+            update.accept("Downloading SteamAgent2…");
+            downloadWithRetry(COMPONENTS_URL + "44a86207563ca327ca74ea84293d8843.tzst", 1022529L,
+                "5386d18616b6b1c011448461e413f53f73f7f3fbd13025c751dee3f97c7a9cd2", archive);
+            extractComponent(archive, agent);
             Files.createFile(component.resolve(".super-installed"));
+            if (!ready(component.toFile())) throw new IOException("Steam component files are missing.");
             Files.move(component, destination, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             removeTree(staged.toFile());
         }
     }
 
-    private static void extractStock(Path archive, Path component) throws Exception {
+    private static void extractComponent(Path archive, Path component) throws Exception {
         // The picker extension compiles against the Android SDK. Resolve GameHub's
         // existing component extractor at runtime.
         Class<?> extractor = Class.forName("com.winemu.core.utils.TarCompressorUtils");
@@ -209,8 +204,8 @@ public final class SuperSteamClient {
         Object zstd = type.getField("ZSTD").get(null);
         boolean unpacked = (Boolean) extractor.getMethod("c", type, File.class, File.class)
             .invoke(null, zstd, archive.toFile(), component.toFile());
-        if (!unpacked || !Files.isRegularFile(component.resolve("steamclient64.dll"))) {
-            throw new IOException("Could not unpack the GameHub Steam component.");
+        if (!unpacked) {
+            throw new IOException("Could not unpack the Steam component.");
         }
     }
 
@@ -256,25 +251,6 @@ public final class SuperSteamClient {
             actual.append(Character.forDigit(unsigned & 0xf, 16));
         }
         if (!checksum.contentEquals(actual)) throw new IOException("Download checksum mismatch.");
-    }
-
-    private static void extractRuntime(Path archive, Path component) throws IOException {
-        // Valve prefixes these packages with a 20-byte header.
-        try (DataInputStream raw = new DataInputStream(Files.newInputStream(archive))) {
-            raw.readFully(new byte[20]);
-            try (ZipInputStream zip = new ZipInputStream(raw)) {
-                Set<String> remaining = new HashSet<>(Arrays.asList(RUNTIME_FILES));
-                for (ZipEntry entry; !remaining.isEmpty() && (entry = zip.getNextEntry()) != null;) {
-                    String name = entry.getName();
-                    if (!entry.isDirectory() && remaining.remove(name)) {
-                        Files.copy(zip, component.resolve(name), StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
-                if (!remaining.isEmpty()) {
-                    throw new IOException("The Valve package is missing " + String.join(", ", remaining));
-                }
-            }
-        }
     }
 
     private static void removeTree(File path) {

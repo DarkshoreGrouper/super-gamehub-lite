@@ -1,6 +1,6 @@
 --- a/smali_classes4/com/xj/winemu/WinEmuServiceImpl.smali
 +++ b/smali_classes4/com/xj/winemu/WinEmuServiceImpl.smali
-@@ -2589,6 +2589,37 @@
+@@ -2589,6 +2589,43 @@
  
      invoke-virtual {v9, v2}, Lcom/winemu/openapi/Config$SteamGameInfo;->F(Ljava/lang/String;)V
  
@@ -17,6 +17,12 @@
 +    if-eqz v2, :super_stock_steam
 +
 +    invoke-virtual {v9, v2}, Lcom/winemu/openapi/Config$SteamGameInfo;->E(Ljava/lang/String;)V
++
++    invoke-static {v2}, Lcom/xj/winemu/sidebar/SuperSteamClient;->agentPath(Ljava/lang/String;)Ljava/lang/String;
++
++    move-result-object v2
++
++    invoke-virtual {v9, v2}, Lcom/winemu/openapi/Config$SteamGameInfo;->C(Ljava/lang/String;)V
 +
 +    const/4 v2, 0x0
 +
