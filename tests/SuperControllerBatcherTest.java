@@ -45,6 +45,13 @@ public final class SuperControllerBatcherTest {
         equal(expected, (int) buffer.get(offset), "digital at byte " + offset);
     }
 
+    private static void counts(SuperControllerBatcher pad, long received, long written) {
+        long[] totals = new long[2];
+        pad.addAnalogCounts(totals);
+        equal(received, totals[0], "analog values received");
+        equal(written, totals[1], "analog values written");
+    }
+
     public static void main(String[] args) {
         Timer timer = new Timer();
         ByteBuffer state = ByteBuffer.allocateDirect(28).order(ByteOrder.nativeOrder());
@@ -54,6 +61,7 @@ public final class SuperControllerBatcherTest {
         pad.pair(0, (short) 4, (short) 5);
         axis(state, 0, 4);
         axis(state, 2, 5);
+        counts(pad, 2, 2);
         pad.reset();
         pad.configure(true, 75);
 
@@ -66,10 +74,12 @@ public final class SuperControllerBatcherTest {
         pad.pair(0, (short) 50, (short) 60);
         pad.pair(2, (short) -4, (short) -5);
         pad.pair(4, (short) 125, (short) 250);
+        counts(pad, 14, 4);
         timer.advance(12);
         axis(state, 0, 10);
         axis(state, 8, -32767);
         timer.advance(1);
+        counts(pad, 14, 10);
         axis(state, 0, 50);
         axis(state, 2, 60);
         axis(state, 4, -4);

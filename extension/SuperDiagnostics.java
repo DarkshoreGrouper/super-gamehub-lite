@@ -647,7 +647,9 @@ public final class SuperDiagnostics {
         public void run() {
             if (!SuperInputStats.enabled && !hudEnabled) { setVisibility(View.GONE); return; }
             setVisibility(View.VISIBLE);
-            setText("SUPER INPUT\n" + (hudEnabled ? SuperMouseInput.liveSummary()+"\n"+SuperCameraFrameGen.hudSummary() : SuperInputStats.summary()));
+            setText("SUPER INPUT\n" + (hudEnabled
+                ? SuperMouseInput.liveSummary() + "\n" + SuperControllerInput.liveSummary() + "\n" + SuperCameraFrameGen.hudSummary()
+                : SuperInputStats.summary()));
             postDelayed(this,hudEnabled ? 200 : 1000);
         }
         protected void onDetachedFromWindow() { removeCallbacks(this); super.onDetachedFromWindow(); }

@@ -16,6 +16,8 @@ public final class SuperControllerBatcher {
     private final SuperMouseBatcher.Scheduler scheduler;
     private final short[] axes = new short[AXIS_COUNT];
     private int dirtyAxes;
+    private long analogReceived;
+    private long analogWritten;
     private long lastAnalogDelivery;
     private long windowMillis = SuperMouseBatcher.windowMillisForRate(DEFAULT_RATE_HZ);
     private Runnable delivery;
@@ -38,8 +40,9 @@ public final class SuperControllerBatcher {
 
     public synchronized void axis(int axis, short value) {
         if (closed) return;
+        analogReceived++;
         if (!enabled) {
-            buffer.putShort(axis * Short.BYTES, value);
+            writeAxis(axis, value);
             return;
         }
         boolean changed = stage(axis, value);
@@ -51,9 +54,10 @@ public final class SuperControllerBatcher {
 
     public synchronized void pair(int firstAxis, short first, short second) {
         if (closed) return;
+        analogReceived += 2;
         if (!enabled) {
-            buffer.putShort(firstAxis * Short.BYTES, first);
-            buffer.putShort((firstAxis + 1) * Short.BYTES, second);
+            writeAxis(firstAxis, first);
+            writeAxis(firstAxis + 1, second);
             return;
         }
         boolean firstChanged = stage(firstAxis, first);
@@ -119,10 +123,20 @@ public final class SuperControllerBatcher {
         cancelDelivery();
         if (dirtyAxes == 0) return;
         for (int axis = 0; axis < AXIS_COUNT; axis++) {
-            if ((dirtyAxes & (1 << axis)) != 0) buffer.putShort(axis * Short.BYTES, axes[axis]);
+            if ((dirtyAxes & (1 << axis)) != 0) writeAxis(axis, axes[axis]);
         }
         dirtyAxes = 0;
         lastAnalogDelivery = scheduler.nowNanos();
+    }
+
+    private void writeAxis(int axis, short value) {
+        buffer.putShort(axis * Short.BYTES, value);
+        analogWritten++;
+    }
+
+    public synchronized void addAnalogCounts(long[] totals) {
+        totals[0] += analogReceived;
+        totals[1] += analogWritten;
     }
 
     private void cancelDelivery() {
