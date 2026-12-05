@@ -119,6 +119,7 @@ public final class SuperDiagnostics {
                     tab.setBackground(SuperControls.interactive(c, 0xff2c4659, CYAN, 8));
                     panel.setVisibility(View.VISIBLE);
                     panel.bringToFront();
+                    panel.refreshControllerSettings();
                     panel.refresh();
                 }
             });
@@ -319,7 +320,11 @@ public final class SuperDiagnostics {
     private static final class DiagnosticsPanel extends ScrollView implements Runnable {
         private final TextView counters;
         private final Switch toggle;
+        private static final int[] BATCH_RATES = {40,45,50,55,60,75,90,100};
+        private static final String[] BATCH_RATE_LABELS = {"40 Hz","45 Hz","50 Hz","55 Hz","60 Hz","75 Hz","90 Hz","100 Hz"};
         private final Switch batchToggle;
+        private final LinearLayout controllerSettings;
+        private SharedPreferences controllerProfile;
         private final Switch cameraToggle;
         private final TextView cameraStatus;
         private final TextView backgroundStatus;
@@ -420,13 +425,12 @@ public final class SuperDiagnostics {
             LinearLayout mouse = section(column, "Mouse batching");
             batchToggle = SuperControls.toggle(c, "Enable mouse batching", SuperMouseInput.isEnabled());
             mouse.addView(batchToggle);
-            final int[] rates = {40,45,50,55,60,75,90,100};
             int selectedRate = 4;
-            for (int i=0;i<rates.length;i++) if (rates[i]==SuperMouseInput.getRateHz()) selectedRate=i;
-            mouse.addView(choiceList(c,"Batching rate",new String[]{"40 Hz","45 Hz","50 Hz","55 Hz","60 Hz","75 Hz","90 Hz","100 Hz"},
+            for (int i=0;i<BATCH_RATES.length;i++) if (BATCH_RATES[i]==SuperMouseInput.getRateHz()) selectedRate=i;
+            mouse.addView(choiceList(c,"Batching rate",BATCH_RATE_LABELS,
                 selectedRate,index -> {
-                    SuperMouseInput.setRateHz(rates[index]);
-                    preferences.edit().putInt("batching_rate_hz",rates[index]).apply();
+                    SuperMouseInput.setRateHz(BATCH_RATES[index]);
+                    preferences.edit().putInt("batching_rate_hz",BATCH_RATES[index]).apply();
                 }),new LinearLayout.LayoutParams(-1,-2));
             mouse.addView(choiceList(c,"Mouse delivery timing",new String[]{"Batch windows (original)","Fixed pacing (experimental)"},
                 SuperMouseInput.isFixedPacing()?1:0,index -> {
@@ -435,6 +439,9 @@ public final class SuperDiagnostics {
                 }),new LinearLayout.LayoutParams(-1,-2));
             help(mouse, "How batching works",
                 "Batching groups mouse movement before sending it to the game. Fixed pacing sends pending movement on a regular schedule and skips idle ticks. Android can still delay delivery. Your choices are remembered.");
+
+            controllerSettings = vertical(c);
+            column.addView(controllerSettings);
 
             LinearLayout diagnostics = section(column, "Input diagnostics");
             Switch hudToggle = SuperControls.toggle(c, "Diagnostics HUD", hudEnabled);
@@ -536,6 +543,34 @@ public final class SuperDiagnostics {
                 }).show());
             refresh();
         }
+        void refreshControllerSettings() {
+            SharedPreferences profile = SuperControllerInput.profile();
+            if (profile == controllerProfile) return;
+            controllerProfile = profile;
+            controllerSettings.removeAllViews();
+            if (profile == null) return;
+
+            Context context = getContext();
+            LinearLayout controller = section(controllerSettings, "Controller batching");
+            Switch controllerToggle = SuperControls.toggle(context, "Enable controller batching",
+                SuperControllerInput.isEnabled());
+            controller.addView(controllerToggle);
+            controllerToggle.setOnCheckedChangeListener((button, checked) -> {
+                SuperControllerInput.configure(checked, SuperControllerInput.getRateHz());
+                profile.edit().putBoolean(SuperControllerInput.ENABLED_PREF, checked).apply();
+            });
+            int selectedRate = 5;
+            for (int i = 0; i < BATCH_RATES.length; i++) {
+                if (BATCH_RATES[i] == SuperControllerInput.getRateHz()) selectedRate = i;
+            }
+            controller.addView(choiceList(context, "Batching rate", BATCH_RATE_LABELS, selectedRate, index -> {
+                SuperControllerInput.configure(SuperControllerInput.isEnabled(), BATCH_RATES[index]);
+                profile.edit().putInt(SuperControllerInput.RATE_PREF, BATCH_RATES[index]).apply();
+            }), new LinearLayout.LayoutParams(-1,-2));
+            help(controller, "How batching works",
+                "Groups stick and trigger updates and skips duplicate button and D-pad states. Button changes and analog releases are sent immediately. Applies to physical and on-screen gamepads. Your choices are saved for this game.");
+        }
+
         void refresh() {
             backgroundStatus.setText(SuperBackground.summary(getContext()));
             if (cameraToggle.isChecked() != SuperCameraFrameGen.isEnabled()) cameraToggle.setChecked(SuperCameraFrameGen.isEnabled());

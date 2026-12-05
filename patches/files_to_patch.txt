@@ -136,6 +136,8 @@ smali_classes4/com/uc/crashsdk/a/d.smali
 smali_classes4/com/uc/crashsdk/a/g.smali
 smali_classes4/com/uc/crashsdk/b.smali
 smali_classes4/com/uc/crashsdk/export/CrashApi.smali
+smali_classes4/com/winemu/core/gamepad/GamepadServerManager.smali
+smali_classes4/com/winemu/core/gamepad/GamepadState.smali
 smali_classes4/com/winemu/core/controller/X11Controller.smali
 smali_classes4/com/winemu/core/server/environment/plugins/SteamGameLauncherKt.smali
 smali_classes4/com/winemu/openapi/WinUIBridge.smali

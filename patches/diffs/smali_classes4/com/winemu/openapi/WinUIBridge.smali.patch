@@ -1,8 +1,41 @@
 diff --git a/smali_classes4/com/winemu/openapi/WinUIBridge.smali b/smali_classes4/com/winemu/openapi/WinUIBridge.smali
-index 8ada83959..85fefcff4 100644
 --- a/smali_classes4/com/winemu/openapi/WinUIBridge.smali
 +++ b/smali_classes4/com/winemu/openapi/WinUIBridge.smali
-@@ -2370,11 +2370,8 @@
+@@ -1917,7 +1917,7 @@
+ .end method
+
+ .method public final S()V
+-    .locals 4
++    .locals 7
+
+     new-instance v0, Ljava/io/File;
+
+@@ -1959,6 +1959,24 @@
+     :cond_1
+     invoke-static {v0}, Lkotlin/jvm/internal/Intrinsics;->d(Ljava/lang/Object;)V
+
++    invoke-virtual {p0}, Lcom/winemu/openapi/WinUIBridge;->K()Lcom/winemu/openapi/Config;
++
++    move-result-object v4
++
++    invoke-virtual {v4}, Lcom/winemu/openapi/Config;->I()Ljava/lang/String;
++
++    move-result-object v5
++
++    invoke-virtual {v4}, Lcom/winemu/openapi/Config;->t()Ljava/lang/String;
++
++    move-result-object v6
++
++    invoke-virtual {v4}, Lcom/winemu/openapi/Config;->r()Ljava/lang/String;
++
++    move-result-object v4
++
++    invoke-static {v3, v5, v6, v4}, Lcom/xj/winemu/sidebar/SuperControllerInput;->selectProfile(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
++
+     invoke-virtual {v1, v3, v0}, Lcom/winemu/core/gamepad/GamepadManager$Companion;->a(Landroid/content/Context;Ljava/lang/String;)Lcom/winemu/core/gamepad/GamepadManager;
+
+     move-result-object v1
+@@ -2370,11 +2388,8 @@
 
      if-nez v0, :cond_0
 
@@ -16,7 +49,7 @@ index 8ada83959..85fefcff4 100644
 
      :cond_0
      move-object v1, v0
-@@ -2678,3 +2675,16 @@
+@@ -2678,3 +2693,16 @@
      :goto_2
      return-void
  .end method

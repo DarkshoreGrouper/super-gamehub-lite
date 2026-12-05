@@ -1,0 +1,32 @@
+diff --git a/smali_classes4/com/winemu/core/gamepad/GamepadServerManager.smali b/smali_classes4/com/winemu/core/gamepad/GamepadServerManager.smali
+--- a/smali_classes4/com/winemu/core/gamepad/GamepadServerManager.smali
++++ b/smali_classes4/com/winemu/core/gamepad/GamepadServerManager.smali
+@@ -211,6 +211,28 @@
+     monitor-enter p0
+
+     :try_start_0
++    # Cancel delayed buffer writes before nativeDestroy releases the shared memory.
++    iget-object v0, p0, Lcom/winemu/core/gamepad/GamepadServerManager;->c:[Lcom/winemu/core/gamepad/GamepadState;
++
++    const/4 v1, 0x0
++
++    array-length v2, v0
++
++    :super_controller_close_loop
++    if-ge v1, v2, :super_controller_close_done
++
++    aget-object v3, v0, v1
++
++    if-eqz v3, :super_controller_close_next
++
++    invoke-virtual {v3}, Lcom/winemu/core/gamepad/GamepadState;->superCloseControllerBatcher()V
++
++    :super_controller_close_next
++    add-int/lit8 v1, v1, 0x1
++
++    goto :super_controller_close_loop
++
++    :super_controller_close_done
+     iget-wide v0, p0, Lcom/winemu/core/gamepad/GamepadServerManager;->b:J
+
+     const-wide/16 v2, 0x0
