@@ -4,18 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths:
-      - 'patches/**'
-      - 'extension/**'
-      - 'tests/**'
-      - 'signing/**'
-      - 'tools/check-signing-key.sh'
-      - 'tools/set-apk-version.py'
-      - 'tools/verify-background-patches.py'
-      - 'tools/instrument-steam-trace.py'
-      - 'patch.sh'
-      - 'generate-patches.sh'
-      - '.github/workflows/build-debug.yml'
   pull_request:
     paths:
       - 'patches/**'
@@ -33,10 +21,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: baseline-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   SOURCE_APK_URL: https://github.com/Producdevity/gamehub-lite/releases/download/v5.1.0-patch/GameHub-5.1.0.apk
   SOURCE_APK_MD5: 42db81116bf3c74e52e6f6afb4ec9f91
@@ -47,6 +31,8 @@ jobs:
     # Untrusted pull requests must never receive the permanent app-signing key.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
         with:
@@ -205,6 +191,19 @@ jobs:
             output/SIGNING.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish signed APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v${SUPER_VERSION_NAME}"
+          apk="output/Super-Gamehub-Lite-${SUPER_VERSION_NAME}.apk"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" output/SHA256SUMS output/BASELINE.txt output/SIGNING.txt --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "$apk" output/SHA256SUMS output/BASELINE.txt output/SIGNING.txt --target "$GITHUB_SHA" --title "Super GameHub Lite ${SUPER_VERSION_NAME}" --notes "Automatically built and signature-verified from commit $GITHUB_SHA." --repo "$GITHUB_REPOSITORY"
+          fi
 
       # Regenerate patches from the built APK and compare against repo.
       # Detects patches that apply with fuzz/offset but aren't canonical.
