@@ -66,6 +66,5 @@ edit(ok,'getResponseWithInterceptorChain$okhttp()Lokhttp3/Response;',
      lambda s: before_return('response')(entry(invoke('p0','request'))(s)))
 # The original Steam page layout has a FrameLayout root. Attach after initView.
 edit(base+'landscape/launcher/ui/SteamPageFragment.smali','Y(Landroid/os/Bundle;)V',
-     lambda s: re.sub(r'(?m)^    return-void
-, lambda m: invoke('p0','attachDebug') + m.group(), s))
+     lambda s: re.sub(r'(?m)^    return-void$', lambda m: invoke('p0','attachDebug') + m.group(), s))
 print('Installed Steam launcher diagnostic hooks')
