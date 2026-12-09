@@ -47,9 +47,44 @@ public final class SuperSteamTrace {
     public static void attachDebug(Object fragment) {
         try {
             Object value = call(fragment, "getView");
-            if (!(value instanceof FrameLayout)) return;
-            FrameLayout root = (FrameLayout)value;
-            if (root.findViewWithTag(BUTTON_TAG) != null) return;
+            if (!(value instanceof View)) return;
+            View view = (View) value;
+            view.post(() -> {
+                try {
+                    if (!view.isAttachedToWindow()) {
+                        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                            public void onViewAttachedToWindow(View v) {
+                                v.removeOnAttachStateChangeListener(this);
+                                v.post(() -> installDebug(v));
+                            }
+                            public void onViewDetachedFromWindow(View v) {}
+                        });
+                    } else installDebug(view);
+                } catch (Exception e) {
+                    record(true, "debug scheduling failed: " + e.getClass().getSimpleName());
+                }
+            });
+        } catch (Exception e) { record(true,"debug button attach failed: "+e.getClass().getSimpleName()); }
+    }
+    private static void installDebug(View view) {
+        try {
+            android.view.ViewGroup root = view instanceof android.view.ViewGroup
+                ? (android.view.ViewGroup) view : null;
+            if (root == null || root.findViewWithTag(BUTTON_TAG) != null) return;
+            if (view.getParent() instanceof FrameLayout && ((FrameLayout)view.getParent()).findViewWithTag(BUTTON_TAG) != null) return;
+            if (!(root instanceof FrameLayout)) {
+                android.view.ViewParent parent = view.getParent();
+                if (!(parent instanceof android.view.ViewGroup)) return;
+                android.view.ViewGroup group = (android.view.ViewGroup) parent;
+                int index = group.indexOfChild(view);
+                if (index < 0) return;
+                android.view.ViewGroup.LayoutParams original = view.getLayoutParams();
+                FrameLayout wrapper = new FrameLayout(view.getContext());
+                group.removeViewAt(index);
+                group.addView(wrapper, index, original);
+                wrapper.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                root = wrapper;
+            }
             Button button = new Button(root.getContext());
             button.setTag(BUTTON_TAG);
             button.setText("Debug");
@@ -59,14 +94,16 @@ public final class SuperSteamTrace {
             button.setMinimumHeight(0);
             button.setPadding(dp(root.getContext(),12),0,dp(root.getContext(),12),0);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(root.getContext(),36),
-                Gravity.TOP | Gravity.END);
-            lp.topMargin = dp(root.getContext(),8);
-            lp.rightMargin = dp(root.getContext(),12);
-            button.setElevation(dp(root.getContext(),8));
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(root.getContext(),42),
+                Gravity.BOTTOM | Gravity.END);
+            lp.bottomMargin = dp(root.getContext(),16);
+            lp.rightMargin = dp(root.getContext(),16);
+            button.setElevation(dp(root.getContext(),24));
             root.addView(button,lp);
+            button.bringToFront();
             button.setOnClickListener(v -> showDebug(v.getContext()));
-        } catch (Exception e) { record(true,"debug button attach failed: "+e.getClass().getSimpleName()); }
+            record(false,"Steam debug button attached");
+        } catch (Exception e) { record(true,"debug button install failed: "+e.getClass().getSimpleName()); }
     }
     private static void showDebug(Context context) {
         ScrollView scroll = new ScrollView(context);
