@@ -178,6 +178,50 @@ public final class SuperSteamTrace {
             String u=safeUrl(call(req,"url"));
             String l=u.toLowerCase(Locale.ROOT);
             if(l.contains("steam")||l.contains("game")||l.contains("detail")) record(false, "HTTP end "+call(response,"code")+" "+u);
+            if (l.endsWith("/card/getgamedetail")) {
+                try {
+                    Object peek = response.getClass().getMethod("peekBody", long.class).invoke(response, 65536L);
+                    String raw = String.valueOf(call(peek, "string"));
+                    record(false, "getGameDetail response length=" + raw.length());
+                    Object parsed = new org.json.JSONTokener(raw).nextValue();
+                    String summary = String.valueOf(publicFields(parsed, 0));
+                    for (int i=0; i<Math.min(summary.length(),12000); i+=1000)
+                        record(false, "getGameDetail JSON " + summary.substring(i,Math.min(i+1000,summary.length())));
+                } catch(Exception e) {
+                    record(true, "getGameDetail preview unavailable: " + e.getClass().getSimpleName());
+                }
+            }
         } catch(Exception ignored) {}
     }
+    private static Object publicFields(Object value, int depth) throws org.json.JSONException {
+        if (depth > 6) return "[depth limit]";
+        if (value == null || value == org.json.JSONObject.NULL) return org.json.JSONObject.NULL;
+        if (value instanceof org.json.JSONObject) {
+            org.json.JSONObject in = (org.json.JSONObject)value, out = new org.json.JSONObject();
+            java.util.Iterator<String> keys = in.keys();
+            int count=0;
+            while(keys.hasNext() && count++<80) {
+                String key=keys.next();
+                String k=key.toLowerCase(Locale.ROOT).replace("_","").replace("-","");
+                if(k.matches(".*(token|secret|password|cookie|authorization|session|credential|email|phone|account|userid|steamid|signature|ticket|device|openid).*")) continue;
+                Object v=in.opt(key);
+                if(v==null || v==org.json.JSONObject.NULL) out.put(key,org.json.JSONObject.NULL);
+                else if(v instanceof org.json.JSONObject || v instanceof org.json.JSONArray) out.put(key,publicFields(v,depth+1));
+                else if(k.matches("id|appid|steamappid|gameid|localgameid|code|status|success|type|gametype|platform|errorcode|errno|count|total|fromsteamlib|result") && (v instanceof Number || v instanceof Boolean || String.valueOf(v).matches("-?[0-9]{1,15}|true|false"))) out.put(key,v);
+                else if(k.matches("message|msg|error|errormessage") && String.valueOf(v).toLowerCase(Locale.ROOT).trim().matches("success|ok|not found|game not found|game does not exist|no data|failed|error|invalid appid|invalid game id|parameter error|invalid parameter|unsupported game")) out.put(key,v);
+                else out.put(key,"["+v.getClass().getSimpleName()+", length="+String.valueOf(v).length()+"]");
+            }
+            return out;
+        }
+        if(value instanceof org.json.JSONArray) {
+            org.json.JSONArray in=(org.json.JSONArray)value,out=new org.json.JSONArray();
+            for(int i=0;i<Math.min(in.length(),5);i++) {
+                Object v=in.opt(i);
+                out.put(v instanceof org.json.JSONObject || v instanceof org.json.JSONArray ? publicFields(v,depth+1) : "[scalar]");
+            }
+            return out;
+        }
+        return "[non-object response]";
+    }
+
 }
