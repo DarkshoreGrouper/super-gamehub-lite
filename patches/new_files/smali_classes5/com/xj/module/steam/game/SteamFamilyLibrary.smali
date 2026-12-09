@@ -366,6 +366,17 @@
 
     move-result-object v12
 
+    # Shared apps may omit the capsule filename. Use Steam's standard
+    # per-app header asset rather than constructing a URL with an empty path.
+    invoke-static {v12}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+
+    move-result v14
+
+    if-eqz v14, :family_capsule_ready
+
+    const-string v12, "header.jpg"
+
+    :family_capsule_ready
     invoke-virtual {v0}, Lin/dragonbra/javasteam/protobufs/steamclient/SteammessagesFamilygroupsSteamclient$CFamilyGroups_GetSharedLibraryApps_Response$SharedApp;->getSortAs()Ljava/lang/String;
 
     move-result-object v13
