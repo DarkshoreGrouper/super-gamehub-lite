@@ -80,4 +80,51 @@ for path in (
         s += '\n.method public onPostResume()V\n    .locals 0\n\n    invoke-super {p0}, '+superclass+'->onPostResume()V\n\n'+invoke('p0','attachDebug')+'\n    return-void\n.end method\n'
         p.write_text(s)
     assert 'SuperSteamTrace;->attachDebug(Ljava/lang/Object;)V' in p.read_text()
+
+# Track the Steam ID for the current detail request, and show an explicit
+# catalog-missing fallback rather than forging a GameHub ID.
+edit(vm,'y(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V',
+     entry('    invoke-static/range {p2 .. p3}, '+owner+'->beginSteamDetail(ILjava/lang/Object;)V\n'))
+# Static callback parameters are consecutive; preserve original result and flow.
+edit(vm,'z(Lcom/xj/landscape/launcher/vm/GameDetailVM;Ljava/lang/String;Lcom/xj/common/data/gameinfo/GameDetailEntity;)Lkotlin/Unit;',
+     entry('    invoke-static/range {p0 .. p2}, '+owner+'->missingDetail(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V\n'))
+
+# Preserve Glide's native redirect handling and retry only its 404 exception.
+p=root/glide
+s=p.read_text()
+sig='loadDataWithRedirects(Ljava/net/URL;ILjava/net/URL;Ljava/util/Map;)Ljava/io/InputStream;'
+pattern=r'(?m)^(\.method [^\n]*?)'+re.escape(sig)+r'$'
+m=re.search(pattern,s)
+if not m: raise RuntimeError('Glide image method missing')
+s=s[:m.start()]+m.group().replace('loadDataWithRedirects','superOriginalLoadDataWithRedirects')+s[m.end():]
+s+='''
+.method private loadDataWithRedirects(Ljava/net/URL;ILjava/net/URL;Ljava/util/Map;)Ljava/io/InputStream;
+    .locals 2
+    :try_start_super
+    invoke-direct/range {p0 .. p4}, Lcom/bumptech/glide/load/data/HttpUrlFetcher;->superOriginalLoadDataWithRedirects(Ljava/net/URL;ILjava/net/URL;Ljava/util/Map;)Ljava/io/InputStream;
+    move-result-object v0
+    :try_end_super
+    return-object v0
+    .catch Lcom/bumptech/glide/load/HttpException; {:try_start_super .. :try_end_super} :catch_super
+    :catch_super
+    move-exception v0
+    invoke-virtual {v0}, Lcom/bumptech/glide/load/HttpException;->getStatusCode()I
+    move-result v1
+    const/16 p2, 0x194
+    if-ne v1, p2, :throw_super
+    invoke-static {p1}, Lcom/xj/winemu/sidebar/SuperSteamTrace;->fallbackImage(Ljava/net/URL;)Ljava/net/URL;
+    move-result-object v1
+    if-eqz v1, :throw_super
+    invoke-virtual {p0}, Lcom/bumptech/glide/load/data/HttpUrlFetcher;->cleanup()V
+    move-object p1, v1
+    const/4 p2, 0x0
+    const/4 p3, 0x0
+    invoke-direct/range {p0 .. p4}, Lcom/bumptech/glide/load/data/HttpUrlFetcher;->superOriginalLoadDataWithRedirects(Ljava/net/URL;ILjava/net/URL;Ljava/util/Map;)Ljava/io/InputStream;
+    move-result-object v0
+    return-object v0
+    :throw_super
+    throw v0
+.end method
+'''
+p.write_text(s)
 print('Installed Steam launcher diagnostic hooks')

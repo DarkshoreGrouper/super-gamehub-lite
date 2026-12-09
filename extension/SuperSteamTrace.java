@@ -47,6 +47,7 @@ public final class SuperSteamTrace {
     public static void attachDebug(Object target) {
         if (!(target instanceof android.app.Activity)) return;
         android.app.Activity activity = (android.app.Activity) target;
+        if(activity.getClass().getSimpleName().equals("GameDetailActivity")) detailActivity = new java.lang.ref.WeakReference<>(activity);
         activity.runOnUiThread(() -> {
             View decor = activity.getWindow().getDecorView();
             decor.post(() -> installDebug(activity));
@@ -222,6 +223,129 @@ public final class SuperSteamTrace {
             return out;
         }
         return "[non-object response]";
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<Integer,org.json.JSONObject> storeCache =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Integer,Long> storeFailures =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private static org.json.JSONObject storeData(int id) throws Exception {
+        org.json.JSONObject cached = storeCache.get(id);
+        if(cached != null) return cached;
+        Long failed = storeFailures.get(id);
+        if(failed != null && System.currentTimeMillis()-failed < 60000) return null;
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection)new java.net.URL(
+            "https://store.steampowered.com/api/appdetails?appids="+id+"&l=english").openConnection();
+        c.setConnectTimeout(5000); c.setReadTimeout(6000);
+        try {
+            if(c.getResponseCode()!=200) return null;
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            try(java.io.InputStream in=c.getInputStream()) {
+                byte[] buf=new byte[8192];
+                for(int n;(n=in.read(buf))!=-1;) {
+                    if(bytes.size()+n>2097152) throw new java.io.IOException("Store response too large");
+                    bytes.write(buf,0,n);
+                }
+            }
+            org.json.JSONObject entry=new org.json.JSONObject(bytes.toString("UTF-8")).optJSONObject(String.valueOf(id));
+            org.json.JSONObject data=entry!=null && entry.optBoolean("success") ? entry.optJSONObject("data") : null;
+            if(data!=null && data.optInt("steam_appid")==id) {
+                if(storeCache.size()>128) storeCache.clear();
+                storeCache.put(id,data);
+                record(false,"Steam Store metadata loaded appid="+id);
+                return data;
+            }
+            return null;
+        } finally {
+            c.disconnect();
+            if(!storeCache.containsKey(id)) {
+                if(storeFailures.size()>128) storeFailures.clear();
+                storeFailures.put(id,System.currentTimeMillis());
+            }
+        }
+    }
+    private static String header(org.json.JSONObject data) {
+        if(data==null) return "";
+        String url=data.optString("header_image","");
+        try {
+            URI u=URI.create(url);
+            String host=u.getHost();
+            if("https".equals(u.getScheme()) && host!=null &&
+                (host.endsWith(".steamstatic.com") || host.endsWith(".akamaihd.net"))) return url;
+        } catch(Exception ignored) {}
+        return "";
+    }
+    // Invoked only after Glide receives a 404 for a standard Steam header.
+    public static java.net.URL fallbackImage(java.net.URL original) {
+        try {
+            String host=original.getHost();
+            if(!host.endsWith(".steamstatic.com")) return null;
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile(
+                "^/(?:store_item_assets/steam/)?apps/([0-9]+)/header[.]jpg$").matcher(original.getPath());
+            if(!m.matches()) return null;
+            int id=Integer.parseInt(m.group(1));
+            String replacement=header(storeData(id));
+            if(replacement.isEmpty() || replacement.equals(original.toString())) return null;
+            record(false,"Steam image fallback appid="+id+" "+safeUrl(replacement));
+            return new java.net.URL(replacement);
+        } catch(Exception e) {
+            record(true,"Steam image fallback failed: "+e.getClass().getSimpleName());
+            return null;
+        }
+    }
+    // Keep the actual Steam app ID; never fabricate a positive GameHub catalog ID.
+    // A missing catalog record is handled using a separate informational screen.
+    private static final java.util.concurrent.ExecutorService fallbackExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    public static void missingDetail(Object vm, Object identifier, Object entity) {
+        try {
+            if(entity==null || ((Number)call(entity,"getId")).intValue()>0) return;
+            String idText=String.valueOf(identifier);
+            if(!idText.matches("[1-9][0-9]{0,9}")) return;
+            int id=Integer.parseInt(idText);
+            android.app.Activity activity=detailActivity.get();
+            if(activity==null || activity.isFinishing() || activity.isDestroyed()) return;
+            if(!idText.equals(currentDetailId)) return;
+            if(!missingShown.compareAndSet(false,true)) return;
+            fallbackExecutor.execute(() -> {
+                org.json.JSONObject data=null;
+                try { data=storeData(id); } catch(Exception e) {
+                    record(true,"Steam detail fallback failed: "+e.getClass().getSimpleName());
+                }
+                final org.json.JSONObject result=data;
+                activity.runOnUiThread(() -> {
+                    if(activity.isFinishing() || activity.isDestroyed() || detailActivity.get()!=activity
+                       || !idText.equals(currentDetailId)) return;
+                    showMissingDetail(activity,id,result);
+                });
+            });
+        } catch(Exception e) { record(true,"Missing detail handler: "+e.getClass().getSimpleName()); }
+    }
+    private static volatile java.lang.ref.WeakReference<android.app.Activity> detailActivity =
+        new java.lang.ref.WeakReference<>(null);
+    private static volatile String currentDetailId="";
+    private static final java.util.concurrent.atomic.AtomicBoolean missingShown =
+        new java.util.concurrent.atomic.AtomicBoolean();
+    public static void beginSteamDetail(int type, Object identifier) {
+        currentDetailId=type==1 ? String.valueOf(identifier) : "";
+        missingShown.set(false);
+    }
+    private static void showMissingDetail(android.app.Activity activity,int id,org.json.JSONObject data) {
+        String name=data==null ? "Steam app "+id : data.optString("name","Steam app "+id);
+        String description=data==null ? "" : android.text.Html.fromHtml(
+            data.optString("short_description",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+        new AlertDialog.Builder(activity).setTitle(name)
+            .setMessage(description+"\n\nSteam App ID: "+id+
+                "\nGameHub has no catalog entry for this game. Native installation controls are unavailable.")
+            .setPositiveButton("Steam Store",(d,w)->{
+                try { activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://store.steampowered.com/app/"+id+"/"))); }
+                catch(Exception ignored) {}
+                activity.finish();
+            })
+            .setNegativeButton("Back",(d,w)->activity.finish())
+            .setOnCancelListener(d->activity.finish()).show();
+        record(false,"Steam fallback detail displayed appid="+id);
     }
 
 }
