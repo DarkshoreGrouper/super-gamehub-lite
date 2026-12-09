@@ -625,6 +625,7 @@ main() {
     apply_binary_replacements
     apply_additions
     python3 "$SCRIPT_DIR/tools/verify-background-patches.py" "$WORK_DIR/decompiled"
+    python3 "$SCRIPT_DIR/tools/instrument-steam-trace.py" "$WORK_DIR/decompiled"
     apply_super_version
 
     if [ "$RELEASE" = "true" ]; then

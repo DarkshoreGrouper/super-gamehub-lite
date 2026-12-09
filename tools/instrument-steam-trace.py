@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Inject diagnostics into the decoded baseline without changing register allocation."""
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+owner = 'Lcom/xj/winemu/sidebar/SuperSteamTrace;'
+def invoke(reg, name, typ='Ljava/lang/Object;'):
+    return '    invoke-static/range {' + reg + ' .. ' + reg + '}, ' + owner + '->' + name + '(' + typ + ')V\n'
+
+def edit(path, signature, transform):
+    p = root / path
+    s = p.read_text()
+    pattern = r'(?m)^\.method [^\n]*' + re.escape(signature) + r'\n[\s\S]*?^\.end method'
+    matches = list(re.finditer(pattern, s))
+    if len(matches) != 1:
+        raise RuntimeError(f'{path}: expected one {signature}, got {len(matches)}')
+    m = matches[0]
+    out = transform(m.group())
+    if out == m.group():
+        raise RuntimeError(f'{path}: no diagnostic hooks for {signature}')
+    p.write_text(s[:m.start()] + out + s[m.end():])
+
+def entry(*hooks):
+    def transform(s):
+        # Insert after register declaration; directives such as .param remain valid.
+        return re.sub(r'(?m)^    \.(?:locals|registers) \d+\n', lambda m: m.group() + '\n' + ''.join(hooks), s, count=1)
+    return transform
+
+def before_return(name, typ='Ljava/lang/Object;', opcode='return-object'):
+    return lambda s: re.sub(r'(?m)^    ' + opcode + r' ([vp]\d+)\s*$', lambda m: invoke(m[1], name, typ) + m.group(), s)
+
+def after_result(target, name, typ='Ljava/lang/Object;', opcode='move-result-object'):
+    def transform(s):
+        pattern = r'(?m)^    invoke-[^\n]*' + re.escape(target) + r'[^\n]*\n(?:[ \t]*\n)*    ' + opcode + r' ([vp]\d+)\n'
+        return re.sub(pattern, lambda m: m.group() + '\n' + invoke(m[1], name, typ), s)
+    return transform
+
+base='smali_classes5/com/xj/'
+edit(base+'module/steam/game/SteamFamilyLibrary.smali',
+     'toSteamGame(Lin/dragonbra/javasteam/protobufs/steamclient/SteammessagesFamilygroupsSteamclient$CFamilyGroups_GetSharedLibraryApps_Response$SharedApp;)Lcom/xj/steam/api/bean/SteamGame;',
+     before_return('family'))
+vm=base+'landscape/launcher/vm/GameDetailVM.smali'
+edit(vm,'y(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V',
+     entry(invoke('p1','detailId','I'),invoke('p2','detailId','I'),invoke('p3','detailString')))
+edit(vm,'z(Lcom/xj/landscape/launcher/vm/GameDetailVM;Ljava/lang/String;Lcom/xj/common/data/gameinfo/GameDetailEntity;)Lkotlin/Unit;',
+     entry(invoke('p1','detailString'),invoke('p2','detailResult')))
+edit(vm,'A(Lcom/xj/landscape/launcher/vm/GameDetailVM;Ljava/lang/String;Ljava/lang/String;Lcom/xj/common/data/gameinfo/GameDetailEntity;)Lkotlin/Unit;',
+     entry(invoke('p1','detailString'),invoke('p3','detailResult')))
+repo=base+'landscape/launcher/data/repository/GameDetailRepository.smali'
+edit(repo,'e(Lcom/drake/net/scope/AndroidScope;Ljava/lang/Throwable;)Lkotlin/Unit;',entry(invoke('p1','detailFailure')))
+# Repository/VM coroutine resumes include null, parsed entity or Kotlin failure wrapper.
+for p in sorted((root/base/'landscape/launcher').rglob('*fetchGameDetailInfo*.smali')):
+    if not (p.name.startswith('GameDetailRepository$') or p.name.startswith('GameDetailVM$')):
+        continue
+    if 'invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;' in p.read_text():
+        edit(str(p.relative_to(root)), 'invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;', entry(invoke('p1','detailResult')))
+glide='smali_classes2/com/bumptech/glide/load/data/HttpUrlFetcher.smali'
+edit(glide,'loadDataWithRedirects(Ljava/net/URL;ILjava/net/URL;Ljava/util/Map;)Ljava/io/InputStream;',entry(invoke('p1','image')))
+edit(glide,'getHttpStatusCodeOrInvalid(Ljava/net/HttpURLConnection;)I',before_return('imageStatus','I','return'))
+edit('smali_classes2/com/bumptech/glide/request/SingleRequest.smali',
+     'onLoadFailed(Lcom/bumptech/glide/load/engine/GlideException;I)V',entry(invoke('p1','imageError')))
+ok='smali_classes6/okhttp3/internal/connection/RealCall.smali'
+edit(ok,'getResponseWithInterceptorChain$okhttp()Lokhttp3/Response;',
+     lambda s: before_return('response')(entry(invoke('p0','request'))(s)))
+print('Installed Steam launcher diagnostic hooks')
