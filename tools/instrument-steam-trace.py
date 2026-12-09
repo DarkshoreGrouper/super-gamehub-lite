@@ -64,7 +64,20 @@ edit('smali_classes2/com/bumptech/glide/request/SingleRequest.smali',
 ok='smali_classes6/okhttp3/internal/connection/RealCall.smali'
 edit(ok,'getResponseWithInterceptorChain$okhttp()Lokhttp3/Response;',
      lambda s: before_return('response')(entry(invoke('p0','request'))(s)))
-# The original Steam page layout has a FrameLayout root. Attach after initView.
-edit(base+'landscape/launcher/ui/SteamPageFragment.smali','Y(Landroid/os/Bundle;)V',
-     lambda s: re.sub(r'(?m)^    return-void$', lambda m: invoke('p0','attachDebug') + m.group(), s))
+# Hook the actual launcher and detail activities, not the separate Steam fragment.
+# A decor child survives content layout updates without reparenting fragment views.
+for path in (
+    base+'landscape/launcher/ui/main/LandscapeLauncherMainActivity.smali',
+    base+'landscape/launcher/ui/gamedetail/GameDetailActivity.smali',
+):
+    p = root / path
+    s = p.read_text()
+    signature = 'onPostResume()V'
+    if re.search(r'(?m)^\.method [^\n]*onPostResume\(\)V$', s):
+        edit(path,signature,lambda s: re.sub(r'(?m)^    return-void$',lambda m: invoke('p0','attachDebug') + m.group(),s))
+    else:
+        superclass = re.search(r'(?m)^\.super (L[^;]+;)$',s)[1]
+        s += '\n.method public onPostResume()V\n    .locals 0\n\n    invoke-super {p0}, '+superclass+'->onPostResume()V\n\n'+invoke('p0','attachDebug')+'\n    return-void\n.end method\n'
+        p.write_text(s)
+    assert 'SuperSteamTrace;->attachDebug(Ljava/lang/Object;)V' in p.read_text()
 print('Installed Steam launcher diagnostic hooks')

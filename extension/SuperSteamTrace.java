@@ -44,65 +44,42 @@ public final class SuperSteamTrace {
     private static int dp(Context c, int n) {
         return Math.round(n * c.getResources().getDisplayMetrics().density);
     }
-    public static void attachDebug(Object fragment) {
-        try {
-            Object value = call(fragment, "getView");
-            if (!(value instanceof View)) return;
-            View view = (View) value;
-            view.post(() -> {
-                try {
-                    if (!view.isAttachedToWindow()) {
-                        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                            public void onViewAttachedToWindow(View v) {
-                                v.removeOnAttachStateChangeListener(this);
-                                v.post(() -> installDebug(v));
-                            }
-                            public void onViewDetachedFromWindow(View v) {}
-                        });
-                    } else installDebug(view);
-                } catch (Exception e) {
-                    record(true, "debug scheduling failed: " + e.getClass().getSimpleName());
-                }
-            });
-        } catch (Exception e) { record(true,"debug button attach failed: "+e.getClass().getSimpleName()); }
+    public static void attachDebug(Object target) {
+        if (!(target instanceof android.app.Activity)) return;
+        android.app.Activity activity = (android.app.Activity) target;
+        activity.runOnUiThread(() -> {
+            View decor = activity.getWindow().getDecorView();
+            decor.post(() -> installDebug(activity));
+        });
     }
-    private static void installDebug(View view) {
+    private static void installDebug(android.app.Activity activity) {
         try {
-            android.view.ViewGroup root = view instanceof android.view.ViewGroup
-                ? (android.view.ViewGroup) view : null;
-            if (root == null || root.findViewWithTag(BUTTON_TAG) != null) return;
-            if (view.getParent() instanceof FrameLayout && ((FrameLayout)view.getParent()).findViewWithTag(BUTTON_TAG) != null) return;
-            if (!(root instanceof FrameLayout)) {
-                android.view.ViewParent parent = view.getParent();
-                if (!(parent instanceof android.view.ViewGroup)) return;
-                android.view.ViewGroup group = (android.view.ViewGroup) parent;
-                int index = group.indexOfChild(view);
-                if (index < 0) return;
-                android.view.ViewGroup.LayoutParams original = view.getLayoutParams();
-                FrameLayout wrapper = new FrameLayout(view.getContext());
-                group.removeViewAt(index);
-                group.addView(wrapper, index, original);
-                wrapper.addView(view, new FrameLayout.LayoutParams(-1, -1));
-                root = wrapper;
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            View decor = activity.getWindow().getDecorView();
+            if (!(decor instanceof FrameLayout)) {
+                record(true,"Unexpected activity decor: "+decor.getClass().getName());
+                return;
             }
-            Button button = new Button(root.getContext());
+            FrameLayout root = (FrameLayout) decor;
+            if (root.findViewWithTag(BUTTON_TAG) != null) return;
+            Button button = new Button(activity);
             button.setTag(BUTTON_TAG);
             button.setText("Debug");
             button.setAllCaps(false);
-            button.setTextSize(12);
+            button.setTextColor(android.graphics.Color.WHITE);
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff245c73));
+            button.setTextSize(14);
             button.setMinHeight(0);
             button.setMinimumHeight(0);
-            button.setPadding(dp(root.getContext(),12),0,dp(root.getContext(),12),0);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(root.getContext(),42),
-                Gravity.BOTTOM | Gravity.END);
-            lp.bottomMargin = dp(root.getContext(),16);
-            lp.rightMargin = dp(root.getContext(),16);
-            button.setElevation(dp(root.getContext(),24));
+                dp(activity,96), dp(activity,48), Gravity.BOTTOM | Gravity.START);
+            lp.bottomMargin = dp(activity,56);
+            lp.leftMargin = dp(activity,20);
+            button.setElevation(dp(activity,32));
             root.addView(button,lp);
             button.bringToFront();
-            button.setOnClickListener(v -> showDebug(v.getContext()));
-            record(false,"Steam debug button attached");
+            button.setOnClickListener(v -> showDebug(activity));
+            record(false,"Steam debug button attached: "+activity.getClass().getSimpleName());
         } catch (Exception e) { record(true,"debug button install failed: "+e.getClass().getSimpleName()); }
     }
     private static void showDebug(Context context) {
