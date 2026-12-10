@@ -22,15 +22,21 @@ import com.xj.winemu.sidebar.SuperSteamLibraryOrder.Game;
 import com.xj.winemu.sidebar.SuperSteamLibraryOrder.Mode;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 
 public final class SuperSteamLibrarySort {
     private static final Map<Object, Controls> controllers = new WeakHashMap<>();
+    private static final Executor LICENSE_WORK = Executors.newSingleThreadExecutor();
+    private static final Map<Long, Long> LAST_REFRESH = new HashMap<>();
+    private static final long REFRESH_INTERVAL_MS = 60_000;
     private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
     private static final int PANEL_COLOR = 0xff111827;
     private static final int SORT_BACKGROUND = 0xb2353e4f;
@@ -102,6 +108,39 @@ public final class SuperSteamLibrarySort {
             android.util.Log.d("SuperSteamSort", "Steam license dates unavailable");
         }
         return dates;
+    }
+
+    private static void requestDates(Controls controls, Long accountId) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        Long last = LAST_REFRESH.get(accountId);
+        if (last != null && now - last < REFRESH_INTERVAL_MS) return;
+        LAST_REFRESH.put(accountId, now);
+
+        LICENSE_WORK.execute(() -> {
+            try {
+                Class<?> api = Class.forName("com.xj.standalone.steam.SteamAPI");
+                Object activeUser = api.getField("b").get(null);
+                if (activeUser == null || !accountId.equals(activeUser.getClass().getMethod("o").invoke(activeUser))) {
+                    return;
+                }
+                Class<?> continuation = Class.forName("kotlin.coroutines.Continuation");
+                Object context = Class.forName("kotlin.coroutines.EmptyCoroutineContext").getField("INSTANCE").get(null);
+                Object callback = Proxy.newProxyInstance(continuation.getClassLoader(), new Class<?>[]{continuation},
+                    (proxy, method, args) -> {
+                        if ("getContext".equals(method.getName())) return context;
+                        if ("resumeWith".equals(method.getName()) && Boolean.TRUE.equals(args[0])) {
+                            controls.list.post(() -> controls.refreshDates(accountId));
+                        }
+                        return null;
+                    });
+                Object result = api.getMethod("f0", continuation).invoke(api.getField("a").get(null), callback);
+                if (Boolean.TRUE.equals(result)) {
+                    controls.list.post(() -> controls.refreshDates(accountId));
+                }
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                android.util.Log.w("SuperSteamSort", "Could not load Steam license dates", error);
+            }
+        });
     }
 
     private static final class Controls {
@@ -182,6 +221,9 @@ public final class SuperSteamLibrarySort {
             List<Game> games = new ArrayList<>(items.size());
             if (!items.isEmpty()) {
                 Map<Integer, Long> dates = licenseDates(id);
+                if (id != null && id > 0 && !mode.alphabetical() && dates.isEmpty()) {
+                    requestDates(this, id);
+                }
                 boolean seenLibrary = id != null && preferences.getBoolean(accountKey() + "initialized", false);
                 SharedPreferences.Editor updates = null;
                 long now = System.currentTimeMillis();
@@ -203,8 +245,18 @@ public final class SuperSteamLibrarySort {
                             updates.putLong(key, found);
                         }
                     }
-                    games.add(new Game(item, name == null ? "" : name,
-                        dates.getOrDefault(appId, found)));
+                    if (id != null && appId > 0) {
+                        String licenseKey = accountKey() + "license/" + appId;
+                        long savedDate = preferences.getLong(licenseKey, 0);
+                        Long licenseDate = dates.get(appId);
+                        if (licenseDate != null && savedDate != licenseDate) {
+                            if (updates == null) updates = preferences.edit();
+                            updates.putLong(licenseKey, licenseDate);
+                        }
+                        if (licenseDate != null) found = licenseDate;
+                        else if (savedDate > 0) found = savedDate;
+                    }
+                    games.add(new Game(item, name == null ? "" : name, found));
                 }
                 if (updates != null) updates.putBoolean(accountKey() + "initialized", true).apply();
             }
@@ -265,9 +317,21 @@ public final class SuperSteamLibrarySort {
             if (target == null) return;
             mode = option;
             if (accountId != null) preferences.edit().putInt(accountKey() + "mode", option.ordinal()).apply();
+            refresh(target);
+            scrollTo(0);
+        }
+
+        void refreshDates(Long expectedAccount) {
+            Object target = owner.get();
+            if (target != null && controllers.get(target) == this
+                    && expectedAccount.equals(accountId) && !mode.alphabetical()) {
+                refresh(target);
+            }
+        }
+
+        private void refresh(Object target) {
             try {
                 target.getClass().getMethod("u").invoke(target);
-                scrollTo(0);
             } catch (ReflectiveOperationException e) {
                 android.util.Log.w("SuperSteamSort", "Could not update Steam sort order", e);
             }

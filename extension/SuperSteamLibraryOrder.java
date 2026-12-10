@@ -47,10 +47,8 @@ final class SuperSteamLibraryOrder {
             case Z_TO_A: return Comparator.comparing((Game game) -> game.section == '#')
                 .thenComparing(title.reversed());
             case OLDEST: return Comparator
-                .comparingLong((Game game) -> game.added == 0 ? Long.MAX_VALUE : game.added)
-                .thenComparing(title);
-            default: return Comparator.<Game>comparingLong(game -> game.added).reversed()
-                .thenComparing(title);
+                .comparingLong((Game game) -> game.added == 0 ? Long.MAX_VALUE : game.added);
+            default: return Comparator.<Game>comparingLong(game -> game.added).reversed();
         }
     }
 }

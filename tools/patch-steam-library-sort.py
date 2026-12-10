@@ -9,6 +9,7 @@ child = 'Lcom/xj/landscape/launcher/ui/main/me/childlist/ChildListView;'
 container = 'Lcom/xj/landscape/launcher/ui/main/me/MyContainerView;'
 controls = 'Lcom/xj/winemu/sidebar/SuperSteamLibrarySort;'
 steam_api = 'Lcom/xj/standalone/steam/SteamAPI;'
+steam_user = 'Lcom/xj/standalone/steam/data/db/tables/SteamUserTable;'
 path = Path(sys.argv[1]) / ('smali_classes5/' + activity[1:-1] + '.smali')
 source = path.read_text()
 
@@ -78,7 +79,7 @@ source += f"""
 .end method
 
 .method private superSortSteamGames(Ljava/util/List;)Ljava/util/List;
-    .locals 2
+    .locals 4
 
     iget-boolean v0, p0, {child}->b:Z
     if-eqz v0, :inactive
@@ -86,9 +87,15 @@ source += f"""
     if-eqz v0, :inactive
 
     iget-object v0, p0, {child}->a:{container}
-    sget-object v1, {steam_api}->a:{steam_api}
-    invoke-virtual {{v1}}, {steam_api}->N()Ljava/lang/Long;
+    const/4 v1, 0x0
+    sget-object v2, {steam_api}->b:{steam_user}
+    if-eqz v2, :sort
+    invoke-virtual {{v2}}, {steam_user}->o()J
+    move-result-wide v2
+    invoke-static {{v2, v3}}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
     move-result-object v1
+
+    :sort
     invoke-static {{p0, v0, p1, v1}}, {controls}->sort(Ljava/lang/Object;Landroid/view/View;Ljava/util/List;Ljava/lang/Long;)Ljava/util/List;
     move-result-object p1
 
