@@ -629,6 +629,7 @@ main() {
     python3 "$SCRIPT_DIR/tools/patch-steam-native-details.py" "$WORK_DIR/decompiled"
     python3 "$SCRIPT_DIR/tools/patch-steam-library-sort.py" "$WORK_DIR/decompiled"
     python3 "$SCRIPT_DIR/tools/patch-steam-library-records.py" "$WORK_DIR/decompiled"
+    python3 "$SCRIPT_DIR/tools/patch-steam-session.py" "$WORK_DIR/decompiled"
     apply_super_version
 
     if [ "$RELEASE" = "true" ]; then

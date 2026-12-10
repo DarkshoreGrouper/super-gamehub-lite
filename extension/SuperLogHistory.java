@@ -10,6 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.Queue;
 
 /** The live HTTP history and a bounded copy shared by the launcher and Wine processes. */
@@ -65,6 +68,26 @@ public final class SuperLogHistory {
             Log.w(TAG, "Unable to retain the WinEmu log", error);
             directory = null;
         }
+    }
+
+    public static synchronized void note(String message) {
+        Log.i(TAG, message);
+        if (active == null) return;
+        String time = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT).format(new Date());
+        String line = "[" + time + "] " + message;
+        active.offer(line);
+        record(active, line);
+    }
+
+    public static void steamStatus(int appId, String event) {
+        if (event != null && event.matches("[a-z0-9_]{1,48}")) {
+            note("SteamAgent app=" + appId + " event=" + event);
+        }
+    }
+
+    public static void steamLaunch(int appId, String directory) {
+        boolean present = directory != null && !directory.isEmpty() && new File(directory).isDirectory();
+        note("Starting SteamAgent app=" + appId + " game directory present=" + present);
     }
 
     static synchronized String retained(Context context) {
