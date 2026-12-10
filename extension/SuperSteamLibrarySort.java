@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -30,8 +32,11 @@ import java.util.WeakHashMap;
 public final class SuperSteamLibrarySort {
     private static final Map<Object, Controls> controllers = new WeakHashMap<>();
     private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
-    private static final int PANEL_COLOR = 0xff21242a;
-    private static final int HIGHLIGHT = 0xff67b0eb;
+    private static final int PANEL_COLOR = 0xff111827;
+    private static final int SORT_BACKGROUND = 0xb2353e4f;
+    private static final int TEXT_COLOR = 0xfff0f0f0;
+    private static final int MUTED_TEXT_COLOR = 0xffa8abb2;
+    private static final int HIGHLIGHT = 0xff66adff;
 
     private SuperSteamLibrarySort() {}
 
@@ -65,6 +70,16 @@ public final class SuperSteamLibrarySort {
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
         return drawable;
+    }
+
+    private static StateListDrawable controlBackground(View view, int color, int radius) {
+        StateListDrawable states = new StateListDrawable();
+        GradientDrawable focus = background(color, dp(view, radius));
+        focus.setStroke(dp(view, 1), HIGHLIGHT);
+        states.addState(new int[]{android.R.attr.state_focused}, focus);
+        states.addState(new int[]{android.R.attr.state_pressed}, background(0xff4b5563, dp(view, radius)));
+        states.addState(new int[0], background(color, dp(view, radius)));
+        return states;
     }
 
     private static Map<Integer, Long> licenseDates(Long accountId) {
@@ -110,7 +125,7 @@ public final class SuperSteamLibrarySort {
             parent = (FrameLayout) list.getParent();
             Context context = list.getContext();
             preferences = context.getSharedPreferences("super_steam_library_sort", Context.MODE_PRIVATE);
-            gutter = dp(list, 52);
+            gutter = dp(list, 68);
             originalEndPadding = list.getPaddingEnd();
 
             column = new LinearLayout(context);
@@ -119,17 +134,31 @@ public final class SuperSteamLibrarySort {
             sortButton = new Button(context);
             sortButton.setText("Sort");
             sortButton.setAllCaps(false);
-            sortButton.setTextColor(Color.WHITE);
+            sortButton.setTextColor(TEXT_COLOR);
             sortButton.setTextSize(12);
+            sortButton.setGravity(Gravity.CENTER);
             sortButton.setMinWidth(0);
             sortButton.setMinimumWidth(0);
-            sortButton.setPadding(0, 0, 0, 0);
-            sortButton.setBackgroundTintList(ColorStateList.valueOf(PANEL_COLOR));
+            sortButton.setMinHeight(0);
+            sortButton.setMinimumHeight(0);
+            sortButton.setPadding(dp(list, 7), 0, dp(list, 7), 0);
+            sortButton.setCompoundDrawablePadding(dp(list, 4));
+            sortButton.setBackground(controlBackground(list, SORT_BACKGROUND, 6));
+            int iconId = list.getResources().getIdentifier("order_sort", "drawable", context.getPackageName());
+            if (iconId != 0) {
+                Drawable icon = context.getDrawable(iconId);
+                if (icon != null) {
+                    icon.setBounds(0, 0, dp(list, 14), dp(list, 14));
+                    icon.setTint(TEXT_COLOR);
+                    sortButton.setCompoundDrawablesRelative(icon, null, null, null);
+                }
+            }
+            sortButton.setTooltipText("Sort Steam games");
             sortButton.setOnClickListener(v -> showMenu());
-            column.addView(sortButton, new LinearLayout.LayoutParams(dp(list, 46), dp(list, 44)));
+            column.addView(sortButton, new LinearLayout.LayoutParams(dp(list, 60), dp(list, 34)));
 
             rail = new LetterRail(context, this);
-            rail.setBackground(background(PANEL_COLOR, dp(list, 10)));
+            rail.setBackground(background(PANEL_COLOR, dp(list, 8)));
             LinearLayout.LayoutParams railLayout = new LinearLayout.LayoutParams(dp(list, 32), 0, 1);
             railLayout.topMargin = dp(list, 4);
             column.addView(rail, railLayout);
@@ -202,17 +231,21 @@ public final class SuperSteamLibrarySort {
             RadioGroup choices = new RadioGroup(list.getContext());
             choices.setPadding(dp(list, 8), dp(list, 6), dp(list, 12), dp(list, 6));
             choices.setOrientation(LinearLayout.VERTICAL);
-            choices.setBackground(background(PANEL_COLOR, dp(list, 10)));
+            choices.setBackground(background(PANEL_COLOR, dp(list, 8)));
             PopupWindow window = new PopupWindow(choices, dp(list, 244), ViewGroup.LayoutParams.WRAP_CONTENT, true);
-            window.setBackgroundDrawable(background(PANEL_COLOR, dp(list, 10)));
+            window.setBackgroundDrawable(background(PANEL_COLOR, dp(list, 8)));
             window.setElevation(dp(list, 12));
             window.setOutsideTouchable(true);
             for (Mode option : Mode.values()) {
                 RadioButton choice = new RadioButton(list.getContext());
                 choice.setId(View.generateViewId());
                 choice.setText(option.label);
-                choice.setTextColor(Color.WHITE);
-                choice.setButtonTintList(ColorStateList.valueOf(HIGHLIGHT));
+                choice.setTextColor(TEXT_COLOR);
+                choice.setTextSize(14);
+                choice.setBackground(controlBackground(list, Color.TRANSPARENT, 6));
+                choice.setButtonTintList(new ColorStateList(
+                    new int[][]{{android.R.attr.state_checked}, new int[0]},
+                    new int[]{HIGHLIGHT, MUTED_TEXT_COLOR}));
                 choice.setMinHeight(dp(list, 42));
                 choices.addView(choice);
                 if (option == mode) choices.check(choice.getId());
@@ -286,7 +319,7 @@ public final class SuperSteamLibrarySort {
                 char letter = letters.charAt(i);
                 boolean available = controls.positions.containsKey(letter);
                 label.setText(String.valueOf(letter));
-                label.setTextColor(available ? Color.WHITE : 0xff818690);
+                label.setTextColor(available ? TEXT_COLOR : MUTED_TEXT_COLOR);
                 label.setEnabled(available);
                 label.setFocusable(available);
             }

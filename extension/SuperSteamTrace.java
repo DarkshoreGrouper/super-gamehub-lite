@@ -145,17 +145,17 @@ public final class SuperSteamTrace {
             if(t.getCause()!=null) record(true, "image cause " + t.getCause().getClass().getName());
         }
     }
-    static void storeAction(String appId, Exception error) {
-        record(error != null, "Steam Store native action appid=" + appId
-            + (error == null ? " dispatched" : " failed: " + error.getClass().getSimpleName()));
+    public static void nativeSteamDetails(Object appId) {
+        record(false, "Native Steam details initialized from appid=" + appId);
     }
-    public static void storeDownloadDialog(int appId) {
-        record(false, "Steam download confirmation requested appid=" + appId);
+    public static void nativeSteamAction(boolean launched, Object result) {
+        String status = launched ? "launched"
+            : "StartNewDownload".equals(result) ? "download requested"
+            : "login".equals(result) ? "login needed" : "buy".equals(result) ? "Steam access required" : "finished";
+        record(false, "Native Steam action result=" + status);
     }
-    static void storeDownloadResult(boolean launched, boolean queued, Object result) {
-        String status = queued ? "queued" : launched ? "launched"
-            : "login".equals(result) ? "login needed" : "buy".equals(result) ? "no license" : "finished";
-        record(false, "Steam native game action result=" + status);
+    public static void steamInstallState(Object state) {
+        if (state instanceof Enum<?>) record(false, "Steam installation state=" + ((Enum<?>) state).name());
     }
     public static void detailId(int id) { record(false, "detail numeric id=" + id); }
     public static void detailString(Object id) {

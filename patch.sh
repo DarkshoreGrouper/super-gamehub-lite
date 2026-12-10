@@ -626,6 +626,7 @@ main() {
     apply_additions
     python3 "$SCRIPT_DIR/tools/verify-background-patches.py" "$WORK_DIR/decompiled"
     python3 "$SCRIPT_DIR/tools/instrument-steam-trace.py" "$WORK_DIR/decompiled"
+    python3 "$SCRIPT_DIR/tools/patch-steam-native-details.py" "$WORK_DIR/decompiled"
     python3 "$SCRIPT_DIR/tools/patch-steam-library-sort.py" "$WORK_DIR/decompiled"
     apply_super_version
 
