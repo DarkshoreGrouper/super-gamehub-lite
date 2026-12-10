@@ -101,6 +101,10 @@ public final class SuperSteamClient {
         return steam.toString().equals(unixPath) && isDeployed(steam) ? WINDOWS_STEAM : null;
     }
 
+    public static String escapeVdfPath(String path) {
+        return path.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
     private static Path prefixSteam(String prefixPath) {
         return new File(prefixPath, PREFIX_STEAM).toPath().toAbsolutePath().normalize();
     }

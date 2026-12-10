@@ -85,9 +85,12 @@ public final class SuperLogHistory {
         }
     }
 
-    public static void steamLaunch(int appId, String directory) {
+    public static void steamLaunch(int appId, String directory, String clientDirectory) {
         boolean present = directory != null && !directory.isEmpty() && new File(directory).isDirectory();
-        note("Starting SteamAgent app=" + appId + " game directory present=" + present);
+        File library = new File(clientDirectory, "steamapps");
+        boolean manifestPresent = new File(library, "appmanifest_" + appId + ".acf").isFile();
+        note("Starting SteamAgent app=" + appId + " game directory present=" + present
+            + " library manifest present=" + manifestPresent);
     }
 
     static synchronized String retained(Context context) {

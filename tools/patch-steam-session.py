@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Handle unreachable SteamAgent exits and record Steam launch milestones."""
+"""Register the Steam library and handle exits during startup."""
 import re
 import sys
 from pathlib import Path
@@ -13,6 +13,7 @@ activity = 'Lcom/xj/winemu/WineActivity;'
 launcher = 'Lcom/winemu/core/server/environment/plugins/SteamGameLauncherKt;'
 steam_info = 'Lcom/winemu/openapi/Config$SteamGameInfo;'
 log = 'Lcom/xj/winemu/sidebar/SuperLogHistory;'
+client = 'Lcom/xj/winemu/sidebar/SuperSteamClient;'
 string = 'Ljava/lang/String;'
 coroutine = 'invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;'
 
@@ -37,10 +38,17 @@ def patch(owner, signature, transform):
     file.write_text(text[:method.start()] + transform(method.group()) + text[method.end():])
 
 
-with path(agent).open('a') as file:
+agent_file = path(agent)
+agent_file.write_text(once(agent_file.read_text(), '# instance fields\n',
+                           '# instance fields\n\n.field private volatile superGameLaunched:Z\n'))
+
+with agent_file.open('a') as file:
     file.write(f'''
-.method public final superHasClient()Z
+.method public final superCanUploadSaves()Z
     .locals 1
+
+    iget-boolean v0, p0, {agent}->superGameLaunched:Z
+    if-eqz v0, :disconnected
 
     iget-object v0, p0, {agent}->a:{server}
     if-eqz v0, :disconnected
@@ -72,14 +80,14 @@ patch(exit_dialog, coroutine, lambda text: once(text, can_sync, '    move-object
     if-eqz v2, :cond_1
     invoke-virtual {{v2}}, {bridge}->O(){agent}
     move-result-object v2
-    invoke-virtual {{v2}}, {agent}->superHasClient()Z
+    invoke-virtual {{v2}}, {agent}->superCanUploadSaves()Z
     move-result v2
     if-eqz v2, :cond_1'''))
 
 # The agent may disconnect while the confirmation dialog is open.
 confirm = exit_dialog[:-1] + '$dialog$1$1;'
 request_sync = f'    invoke-virtual {{p1}}, {agent}->c()V'
-patch(confirm, coroutine, lambda text: once(text, request_sync, f'''    invoke-virtual {{p1}}, {agent}->superHasClient()Z
+patch(confirm, coroutine, lambda text: once(text, request_sync, f'''    invoke-virtual {{p1}}, {agent}->superCanUploadSaves()Z
     move-result v0
     if-eqz v0, :super_exit_without_agent
 
@@ -88,7 +96,7 @@ patch(confirm, coroutine, lambda text: once(text, request_sync, f'''    invoke-v
 
 {request_sync}'''))
 patch(confirm, coroutine, lambda text: once(text, '    :cond_1\n    iget-object p1, p0,', f'''    :super_exit_without_agent
-    const-string v0, "Steam agent disconnected before exit"
+    const-string v0, "Steam exit continuing without cloud upload"
     invoke-static {{v0}}, {log}->note({string})V
 
     :cond_1
@@ -124,6 +132,48 @@ patch(launcher, 't(Lcom/winemu/core/server/environment/plugins/ProgramLauncher;L
     move-result v1
     invoke-virtual {{p1}}, {steam_info}->p(){string}
     move-result-object v2
-    invoke-static {{v1, v2}}, {log}->steamLaunch(I{string})V
+    invoke-virtual {{p1}}, {steam_info}->o(){string}
+    move-result-object v3
+    invoke-static {{v1, v2, v3}}, {log}->steamLaunch(I{string}{string})V
 
 '''))
+
+# SteamAgent reports app_launch after startup. Some versions omit its app ID.
+controller_config = f'    iput-object p2, p0, {agent}->d:{steam_info}'
+patch(agent, f'e({string}{steam_info})V',
+      lambda text: once(text, controller_config, controller_config + f'''
+
+    const/4 v0, 0x0
+    iput-boolean v0, p0, {agent}->superGameLaunched:Z'''))
+launch_status = f'    iget-object v0, p0, {agent}->d:{steam_info}\n\n    if-eqz v0, :cond_1'
+patch(agent, f'a({status})V', lambda text: once(text, launch_status, launch_status + f'''
+
+    invoke-virtual {{p1}}, {status}->getAppid()I
+    move-result v1
+    if-eqz v1, :super_game_launched
+    invoke-virtual {{v0}}, {steam_info}->n()I
+    move-result v2
+    if-ne v1, v2, :cond_1
+
+    :super_game_launched
+    const/4 v1, 0x1
+    iput-boolean v1, p0, {agent}->superGameLaunched:Z'''))
+
+
+def fix_library_vdf(text):
+    # KeyValues only accepts ASCII quotes as delimiters. Escape just the path
+    # and keep the native Apps block and library fields.
+    for quote, count in [(r'\u201c', 3), (r'\u201d', 3)]:
+        if text.count(quote) != count:
+            raise RuntimeError('Unexpected Steam library VDF template')
+        text = text.replace(quote, r'\"')
+    # p0 holds the path on entry and is reused for literals later.
+    anchor = '    .locals 2\n'
+    return once(text, anchor, anchor + f'''
+    invoke-static {{p0}}, {client}->escapeVdfPath({string}){string}
+    move-result-object p0
+''')
+
+
+
+patch(launcher, f'f({string}{string}){string}', fix_library_vdf)
