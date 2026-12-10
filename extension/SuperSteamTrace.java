@@ -145,6 +145,10 @@ public final class SuperSteamTrace {
             if(t.getCause()!=null) record(true, "image cause " + t.getCause().getClass().getName());
         }
     }
+    static void storeAction(String appId, Exception error) {
+        record(error != null, "Steam Store native action appid=" + appId
+            + (error == null ? " dispatched" : " failed: " + error.getClass().getSimpleName()));
+    }
     public static void detailId(int id) { record(false, "detail numeric id=" + id); }
     public static void detailString(Object id) {
         String s=String.valueOf(id);

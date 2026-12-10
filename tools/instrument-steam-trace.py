@@ -93,6 +93,68 @@ edit(activity, 'onPostResume()V', lambda s: re.sub(
 edit(activity, 'onDestroy()V',
      entry('    invoke-static/range {p0 .. p0}, ' + store + '->close(Ljava/lang/Object;)V\n'))
 
+# The store can load even when the catalog never initializes its header.
+# Supply only missing metadata and call the activity's regular Steam launcher.
+p = root / activity
+entity = 'Lcom/xj/common/data/gameinfo/GameDetailEntity;'
+params = 'Lcom/xj/common/data/gameinfo/GameStartupParams;'
+detail = 'Lcom/xj/landscape/launcher/ui/gamedetail/GameDetailActivity;'
+p.write_text(p.read_text() + f"""
+.method public final superLaunchSteamGame(Ljava/lang/String;Ljava/lang/String;)V
+    .locals 4
+
+    iget-object v0, p0, {detail}->a:{entity}
+
+    invoke-virtual {{v0}}, {entity}->getName()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {{v1}}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-eqz v1, :cover
+    invoke-virtual {{v0, p1}}, {entity}->setName(Ljava/lang/String;)V
+
+    :cover
+    invoke-virtual {{v0}}, {entity}->getCover_image()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {{v1}}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-eqz v1, :package_name
+    invoke-virtual {{v0, p2}}, {entity}->setCover_image(Ljava/lang/String;)V
+
+    :package_name
+    invoke-virtual {{v0}}, {entity}->getPackage_str()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {{v1}}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-eqz v1, :startup
+    const-string v1, "com.steam."
+    invoke-virtual {{v0}}, {entity}->getSteam_appid()Ljava/lang/String;
+    move-result-object v2
+    invoke-virtual {{v1, v2}}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    invoke-virtual {{v0, v1}}, {entity}->setPackage_str(Ljava/lang/String;)V
+
+    :startup
+    const/16 v1, 0x57f
+    invoke-virtual {{v0}}, {entity}->getCurStartupParams(){params}
+    move-result-object v2
+    if-eqz v2, :default_startup
+    invoke-virtual {{v2}}, {params}->getStart_type()I
+    move-result v3
+    if-eq v3, v1, :launch
+
+    :default_startup
+    new-instance v2, {params}
+    invoke-direct {{v2}}, {params}-><init>()V
+    invoke-virtual {{v2, v1}}, {params}->setStart_type(I)V
+    invoke-virtual {{v0, v2}}, {entity}->setCurStartupParams({params})V
+
+    :launch
+    invoke-virtual {{v0, v1}}, {entity}->setCurrentOpenType(I)V
+    invoke-virtual {{p0}}, {detail}->o3()V
+    return-void
+.end method
+""")
+
 # Preserve Glide's native redirect handling and retry only its 404 exception.
 p=root/glide
 s=p.read_text()

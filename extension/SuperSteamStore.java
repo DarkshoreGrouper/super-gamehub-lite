@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
 import android.net.Uri;
-import android.text.TextUtils;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
@@ -17,7 +17,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.widget.Toast;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -38,7 +38,7 @@ public final class SuperSteamStore {
         }
 
         pages.put(activity, null);
-        StorePage page = new StorePage(activity, "https://" + STORE_HOST + "/app/" + appId + "/");
+        StorePage page = new StorePage(activity, appId);
         page.show();
     }
 
@@ -49,31 +49,28 @@ public final class SuperSteamStore {
 
     private static final class StorePage {
         private final Activity activity;
+        private final String appId;
         private final String url;
         private final Dialog dialog;
         private final FrameLayout content;
         private final Button retry;
-        private final Button action;
-        private final int nativeActionId;
-        private final int nativeLabelId;
         private WebView web;
-        private final Runnable update = this::updateAction;
+        private String gameName;
+        private long lastAction;
 
-        StorePage(Activity activity, String url) {
+        StorePage(Activity activity, String appId) {
             this.activity = activity;
-            this.url = url;
+            this.appId = appId;
+            this.url = "https://" + STORE_HOST + "/app/" + appId + "/";
+            gameName = "Steam app " + appId;
             dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
-            nativeActionId = activity.getResources().getIdentifier(
-                "download_cl", "id", activity.getPackageName());
-            nativeLabelId = activity.getResources().getIdentifier(
-                "btn_download", "id", activity.getPackageName());
 
             LinearLayout body = new LinearLayout(activity);
             body.setOrientation(LinearLayout.VERTICAL);
             LinearLayout toolbar = new LinearLayout(activity);
             toolbar.addView(button("Back", activity::finish));
             toolbar.addView(button("Debug", () -> SuperSteamTrace.showDebug(activity)));
-            action = button("Loading game actions…", this::runNativeAction);
+            Button action = button("Install / Play", this::runNativeAction);
             toolbar.addView(action, new LinearLayout.LayoutParams(0, -2, 1));
             body.addView(toolbar);
 
@@ -84,7 +81,6 @@ public final class SuperSteamStore {
             dialog.setContentView(body);
             dialog.setOnCancelListener(d -> activity.finish());
             dialog.setOnDismissListener(d -> {
-                content.removeCallbacks(update);
                 destroyWeb();
                 if (pages.get(activity) == dialog) pages.put(activity, null);
             });
@@ -94,7 +90,6 @@ public final class SuperSteamStore {
             dialog.show();
             dialog.getWindow().setLayout(-1, -1);
             pages.put(activity, dialog);
-            updateAction();
             load();
         }
 
@@ -106,29 +101,34 @@ public final class SuperSteamStore {
             return button;
         }
 
-        private View nativeAction() {
-            View target = activity.findViewById(nativeActionId);
-            return target != null && target.isShown() && target.isEnabled()
-                && target.hasOnClickListeners() ? target : null;
-        }
-
-        private void updateAction() {
-            View target = nativeAction();
-            TextView label = target == null ? null : target.findViewById(nativeLabelId);
-            CharSequence text = target == null ? "Loading game actions…" : "Game actions";
-            if (label != null && label.isShown() && label.getText().length() > 0) {
-                text = label.getText();
-            }
-            if (!TextUtils.equals(text, action.getText())) action.setText(text);
-            action.setEnabled(target != null);
-            content.postDelayed(update, 300);
-        }
-
         private void runNativeAction() {
-            View target = nativeAction();
-            if (target == null) return;
-            dialog.dismiss();
-            target.performClick();
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastAction < 1200 || activity.isFinishing() || activity.isDestroyed()) return;
+            lastAction = now;
+            try {
+                activity.getClass().getMethod("superLaunchSteamGame", String.class, String.class)
+                    .invoke(activity, gameName,
+                        "https://shared.steamstatic.com/store_item_assets/steam/apps/" + appId + "/header.jpg");
+                SuperSteamTrace.storeAction(appId, null);
+            } catch (ReflectiveOperationException e) {
+                SuperSteamTrace.storeAction(appId, e);
+                Toast.makeText(activity, "Could not open Steam game actions", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        private boolean isGamePage(Uri destination) {
+            java.util.List<String> path = destination.getPathSegments();
+            return "https".equals(destination.getScheme()) && STORE_HOST.equals(destination.getHost())
+                && path.size() >= 2 && "app".equals(path.get(0)) && appId.equals(path.get(1));
+        }
+
+        private boolean isGameAction(Uri destination) {
+            String command = destination.getHost();
+            return "steam".equals(destination.getScheme())
+                && ("install".equals(command) || "run".equals(command) || "rungameid".equals(command))
+                && ("/" + appId).equals(destination.getPath())
+                && destination.getUserInfo() == null && destination.getPort() == -1
+                && destination.getQuery() == null && destination.getFragment() == null;
         }
 
         private void load() {
@@ -150,8 +150,21 @@ public final class SuperSteamStore {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                         Uri destination = request.getUrl();
+                        if (request.isForMainFrame() && request.hasGesture() && isGameAction(destination)) {
+                            runNativeAction();
+                            return true;
+                        }
                         return !"https".equals(destination.getScheme())
                             || (request.isForMainFrame() && !STORE_HOST.equals(destination.getHost()));
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView view, String pageUrl) {
+                        String title = view.getTitle();
+                        if (title != null && isGamePage(Uri.parse(pageUrl)) && pageUrl.equals(view.getUrl())) {
+                            String name = title.replaceFirst("(?i)\\s+on Steam$", "").trim();
+                            if (!name.isEmpty()) gameName = name;
+                        }
                     }
 
                     @Override
