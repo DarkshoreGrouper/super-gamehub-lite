@@ -1,0 +1,34 @@
+--- a/smali_classes5/com/xj/module/steam/SteamGameService.smali
++++ b/smali_classes5/com/xj/module/steam/SteamGameService.smali
+@@ -793,9 +793,7 @@
+ .method public d(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+     .locals 1
+
+-    sget-object v0, Lcom/xj/standalone/steam/SteamAPI;->a:Lcom/xj/standalone/steam/SteamAPI;
+-
+-    invoke-virtual {v0, p1, p2}, Lcom/xj/standalone/steam/SteamAPI;->c0(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
++    invoke-static {p0, p1, p2}, Lcom/xj/module/steam/game/SteamInstallAccess;->check(Lcom/xj/module/steam/SteamGameService;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+
+     move-result-object p1
+
+@@ -1795,9 +1793,7 @@
+ .method public n(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+     .locals 1
+
+-    sget-object v0, Lcom/xj/standalone/steam/SteamAPI;->a:Lcom/xj/standalone/steam/SteamAPI;
+-
+-    invoke-virtual {v0, p1, p2}, Lcom/xj/standalone/steam/SteamAPI;->c0(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
++    invoke-static {p0, p1, p2}, Lcom/xj/module/steam/game/SteamInstallAccess;->check(Lcom/xj/module/steam/SteamGameService;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+
+     move-result-object p1
+
+@@ -1879,9 +1875,7 @@
+
+     const/4 v2, 0x0
+
+-    const/4 v4, 0x0
+-
+-    invoke-static {p1, v2, v0, v3, v4}, Lcom/xj/module/steam/game/SteamGameRepository;->b(Lcom/xj/module/steam/game/SteamGameRepository;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
++    invoke-virtual {p1, v2, v0}, Lcom/xj/module/steam/game/SteamGameRepository;->displayLibrary(ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+
+     move-result-object p1

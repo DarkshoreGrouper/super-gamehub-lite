@@ -81,13 +81,17 @@ for path in (
         p.write_text(s)
     assert 'SuperSteamTrace;->attachDebug(Ljava/lang/Object;)V' in p.read_text()
 
-# Track the Steam ID for the current detail request, and show an explicit
-# catalog-missing fallback rather than forging a GameHub ID.
-edit(vm,'y(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V',
-     entry('    invoke-static/range {p2 .. p3}, '+owner+'->beginSteamDetail(ILjava/lang/Object;)V\n'))
-# Static callback parameters are consecutive; preserve original result and flow.
-edit(vm,'z(Lcom/xj/landscape/launcher/vm/GameDetailVM;Ljava/lang/String;Lcom/xj/common/data/gameinfo/GameDetailEntity;)Lkotlin/Unit;',
-     entry('    invoke-static/range {p0 .. p2}, '+owner+'->missingDetail(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V\n'))
+# Layer the official Steam page over its native detail activity. The
+# existing activity continues preparing its download and launch controls.
+activity = base + 'landscape/launcher/ui/gamedetail/GameDetailActivity.smali'
+store = 'Lcom/xj/winemu/sidebar/SuperSteamStore;'
+edit(activity, 'onPostResume()V', lambda s: re.sub(
+    r'(?m)^    return-void$',
+    '    invoke-static/range {p0 .. p0}, ' + store + '->show(Ljava/lang/Object;)V\n\n    return-void',
+    s,
+))
+edit(activity, 'onDestroy()V',
+     entry('    invoke-static/range {p0 .. p0}, ' + store + '->close(Ljava/lang/Object;)V\n'))
 
 # Preserve Glide's native redirect handling and retry only its 404 exception.
 p=root/glide

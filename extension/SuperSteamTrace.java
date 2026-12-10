@@ -47,7 +47,6 @@ public final class SuperSteamTrace {
     public static void attachDebug(Object target) {
         if (!(target instanceof android.app.Activity)) return;
         android.app.Activity activity = (android.app.Activity) target;
-        if(activity.getClass().getSimpleName().equals("GameDetailActivity")) detailActivity = new java.lang.ref.WeakReference<>(activity);
         activity.runOnUiThread(() -> {
             View decor = activity.getWindow().getDecorView();
             decor.post(() -> installDebug(activity));
@@ -83,7 +82,7 @@ public final class SuperSteamTrace {
             record(false,"Steam debug button attached: "+activity.getClass().getSimpleName());
         } catch (Exception e) { record(true,"debug button install failed: "+e.getClass().getSimpleName()); }
     }
-    private static void showDebug(Context context) {
+    static void showDebug(Context context) {
         ScrollView scroll = new ScrollView(context);
         TextView text = new TextView(context);
         text.setTextSize(12);
@@ -293,59 +292,4 @@ public final class SuperSteamTrace {
             return null;
         }
     }
-    // Keep the actual Steam app ID; never fabricate a positive GameHub catalog ID.
-    // A missing catalog record is handled using a separate informational screen.
-    private static final java.util.concurrent.ExecutorService fallbackExecutor =
-        java.util.concurrent.Executors.newSingleThreadExecutor();
-    public static void missingDetail(Object vm, Object identifier, Object entity) {
-        try {
-            if(entity==null || ((Number)call(entity,"getId")).intValue()>0) return;
-            String idText=String.valueOf(identifier);
-            if(!idText.matches("[1-9][0-9]{0,9}")) return;
-            int id=Integer.parseInt(idText);
-            android.app.Activity activity=detailActivity.get();
-            if(activity==null || activity.isFinishing() || activity.isDestroyed()) return;
-            if(!idText.equals(currentDetailId)) return;
-            if(!missingShown.compareAndSet(false,true)) return;
-            fallbackExecutor.execute(() -> {
-                org.json.JSONObject data=null;
-                try { data=storeData(id); } catch(Exception e) {
-                    record(true,"Steam detail fallback failed: "+e.getClass().getSimpleName());
-                }
-                final org.json.JSONObject result=data;
-                activity.runOnUiThread(() -> {
-                    if(activity.isFinishing() || activity.isDestroyed() || detailActivity.get()!=activity
-                       || !idText.equals(currentDetailId)) return;
-                    showMissingDetail(activity,id,result);
-                });
-            });
-        } catch(Exception e) { record(true,"Missing detail handler: "+e.getClass().getSimpleName()); }
-    }
-    private static volatile java.lang.ref.WeakReference<android.app.Activity> detailActivity =
-        new java.lang.ref.WeakReference<>(null);
-    private static volatile String currentDetailId="";
-    private static final java.util.concurrent.atomic.AtomicBoolean missingShown =
-        new java.util.concurrent.atomic.AtomicBoolean();
-    public static void beginSteamDetail(int type, Object identifier) {
-        currentDetailId=type==1 ? String.valueOf(identifier) : "";
-        missingShown.set(false);
-    }
-    private static void showMissingDetail(android.app.Activity activity,int id,org.json.JSONObject data) {
-        String name=data==null ? "Steam app "+id : data.optString("name","Steam app "+id);
-        String description=data==null ? "" : android.text.Html.fromHtml(
-            data.optString("short_description",""),android.text.Html.FROM_HTML_MODE_LEGACY).toString();
-        new AlertDialog.Builder(activity).setTitle(name)
-            .setMessage(description+"\n\nSteam App ID: "+id+
-                "\nGameHub has no catalog entry for this game. Native installation controls are unavailable.")
-            .setPositiveButton("Steam Store",(d,w)->{
-                try { activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://store.steampowered.com/app/"+id+"/"))); }
-                catch(Exception ignored) {}
-                activity.finish();
-            })
-            .setNegativeButton("Back",(d,w)->activity.finish())
-            .setOnCancelListener(d->activity.finish()).show();
-        record(false,"Steam fallback detail displayed appid="+id);
-    }
-
 }
