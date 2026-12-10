@@ -104,3 +104,45 @@ source += f"""
 .end method
 """
 path.write_text(source)
+
+# A pure permutation of Steam games does not need move detection for every
+# card on the UI thread. Keep the adapter's normal diff for all other updates.
+adapter_path = Path(sys.argv[1]) / 'smali_classes4/com/xj/common/view/adapter/MultiViewHolderAdapterKt.smali'
+adapter = adapter_path.read_text()
+diff_start = '''    new-instance v0, Lcom/xj/common/adapter/VbDiffCallback;
+
+    move-object v1, p0
+
+    check-cast v1, Lcom/xj/common/view/adapter/MultiTypeAdapter;
+
+    invoke-virtual {v1}, Lcom/xj/common/view/adapter/MultiTypeAdapter;->i()Ljava/util/List;
+
+    move-result-object v2
+
+    invoke-direct {v0, v2, p1}, Lcom/xj/common/adapter/VbDiffCallback;-><init>(Ljava/util/List;Ljava/util/List;)V'''
+adapter = replace_once(adapter, diff_start, f'''    move-object v1, p0
+
+    check-cast v1, Lcom/xj/common/view/adapter/MultiTypeAdapter;
+
+    invoke-virtual {{v1}}, Lcom/xj/common/view/adapter/MultiTypeAdapter;->i()Ljava/util/List;
+    move-result-object v2
+
+    invoke-virtual {{p0}}, Landroidx/recyclerview/widget/RecyclerView$Adapter;->hasStableIds()Z
+    move-result v0
+    if-nez v0, :super_full_diff
+
+    invoke-static {{v2, p1}}, {controls}->reorderSteamRows(Ljava/util/List;Ljava/util/List;)Z
+    move-result v0
+    if-eqz v0, :super_full_diff
+
+    const/4 v0, 0x2
+    invoke-interface {{p1}}, Ljava/util/List;->size()I
+    move-result v2
+    sub-int/2addr v2, v0
+    invoke-virtual {{p0, v0, v2}}, Landroidx/recyclerview/widget/RecyclerView$Adapter;->notifyItemRangeChanged(II)V
+    return-void
+
+    :super_full_diff
+    new-instance v0, Lcom/xj/common/adapter/VbDiffCallback;
+    invoke-direct {{v0, v2, p1}}, Lcom/xj/common/adapter/VbDiffCallback;-><init>(Ljava/util/List;Ljava/util/List;)V''')
+adapter_path.write_text(adapter)

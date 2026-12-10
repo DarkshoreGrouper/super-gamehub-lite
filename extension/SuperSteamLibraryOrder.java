@@ -3,6 +3,7 @@ package com.xj.winemu.sidebar;
 import java.text.Normalizer;
 import java.util.Comparator;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 final class SuperSteamLibraryOrder {
     enum Mode {
@@ -22,6 +23,8 @@ final class SuperSteamLibraryOrder {
         }
     }
 
+    private static final Pattern ACCENTS = Pattern.compile("\\p{M}+");
+
     static final class Game {
         final Object item;
         final String title;
@@ -30,8 +33,8 @@ final class SuperSteamLibraryOrder {
 
         Game(Object item, String name, long added) {
             this.item = item;
-            this.title = Normalizer.normalize(name.trim(), Normalizer.Form.NFKD)
-                .replaceAll("\\p{M}+", "").toUpperCase(Locale.ROOT);
+            this.title = ACCENTS.matcher(Normalizer.normalize(name.trim(), Normalizer.Form.NFKD))
+                .replaceAll("").toUpperCase(Locale.ROOT);
             char first = title.isEmpty() ? '#' : title.charAt(0);
             this.section = first >= 'A' && first <= 'Z' ? first : '#';
             this.added = added;

@@ -26,8 +26,10 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.WeakHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Executor;
@@ -88,24 +90,65 @@ public final class SuperSteamLibrarySort {
         return states;
     }
 
-    private static Map<Integer, Long> licenseDates(Long accountId) {
-        Map<Integer, Long> dates = new HashMap<>();
-        if (accountId == null) return dates;
+    /**
+     * Replace a permutation of the same Steam rows. Headers and all other
+     * adapter updates keep the existing diff path.
+     */
+    public static boolean reorderSteamRows(List<Object> current, List<?> next) {
+        int firstGame = 2;
+        if (current.size() <= firstGame || current.size() != next.size()
+                || current.get(0) != next.get(0) || current.get(1) != next.get(1)) {
+            return false;
+        }
+        Object first = current.get(firstGame);
+        if (first == null || !"com.xj.game.entity.SteamGameEntity".equals(first.getClass().getName())) {
+            return false;
+        }
+
+        Class<?> gameType = first.getClass();
+        Map<Object, Boolean> remaining = new IdentityHashMap<>();
+        for (int i = firstGame; i < current.size(); i++) {
+            Object row = current.get(i);
+            if (row == null || row.getClass() != gameType || remaining.put(row, true) != null) return false;
+        }
+        boolean changed = false;
+        for (int i = firstGame; i < next.size(); i++) {
+            Object row = next.get(i);
+            if (remaining.remove(row) == null) return false;
+            changed |= current.get(i) != row;
+        }
+        if (!changed) return false;
+
+        for (int i = firstGame; i < next.size(); i++) current.set(i, next.get(i));
+        return true;
+    }
+
+    private static Object licenseEntries(Long accountId) {
+        if (accountId == null) return null;
         try {
             Class<?> type = Class.forName("com.xj.standalone.steam.wrapper.SteamCaches");
             Map<?, ?> cache = (Map<?, ?>) type.getField("b").get(null);
-            Object cached = cache.get(accountId);
-            if (!(cached instanceof List)) return dates;
-            for (Object entry : (List<?>) cached) {
-                Object license = entry.getClass().getMethod("getLicense").invoke(entry);
-                if (license == null) continue;
-                Date date = (Date) license.getClass().getMethod("getTimeCreated").invoke(license);
-                if (date == null || date.getTime() <= 0) continue;
-                int appId = (Integer) entry.getClass().getMethod("getAppId").invoke(entry);
-                dates.merge(appId, date.getTime(), Math::min);
-            }
-        } catch (ReflectiveOperationException e) {
+            return cache.get(accountId);
+        } catch (ReflectiveOperationException error) {
             android.util.Log.d("SuperSteamSort", "Steam license dates unavailable");
+            return null;
+        }
+    }
+
+    private static Map<Integer, Long> licenseDates(Object entries) throws ReflectiveOperationException {
+        Map<Integer, Long> dates = new HashMap<>();
+        if (!(entries instanceof List) || ((List<?>) entries).isEmpty()) return dates;
+        Class<?> entryType = ((List<?>) entries).get(0).getClass();
+        Method getLicense = entryType.getMethod("getLicense");
+        Method getAppId = entryType.getMethod("getAppId");
+        Method getTimeCreated = getLicense.getReturnType().getMethod("getTimeCreated");
+        for (Object entry : (List<?>) entries) {
+            Object license = getLicense.invoke(entry);
+            if (license == null) continue;
+            Date date = (Date) getTimeCreated.invoke(license);
+            if (date == null || date.getTime() <= 0) continue;
+            int appId = (Integer) getAppId.invoke(entry);
+            dates.merge(appId, date.getTime(), Math::min);
         }
         return dates;
     }
@@ -212,67 +255,85 @@ public final class SuperSteamLibrarySort {
                 originalEndPadding + gutter, list.getPaddingBottom());
         }
 
+        List<?> lastOutput;
+        Object lastLicenseEntries;
+        Map<Integer, Long> dates = new HashMap<>();
+        List<Game> preparedGames = new ArrayList<>();
+
         List<?> sort(List<?> items, Long id) throws ReflectiveOperationException {
-            if (!java.util.Objects.equals(accountId, id)) {
+            boolean accountChanged = !Objects.equals(accountId, id);
+            if (accountChanged) {
                 accountId = id;
                 int saved = preferences.getInt(accountKey() + "mode", Mode.NEWEST.ordinal());
                 mode = saved >= 0 && saved < Mode.values().length ? Mode.values()[saved] : Mode.NEWEST;
             }
-            List<Game> games = new ArrayList<>(items.size());
-            if (!items.isEmpty()) {
-                Map<Integer, Long> dates = licenseDates(id);
-                if (id != null && id > 0 && !mode.alphabetical() && dates.isEmpty()) {
-                    requestDates(this, id);
-                }
-                boolean seenLibrary = id != null && preferences.getBoolean(accountKey() + "initialized", false);
-                SharedPreferences.Editor updates = null;
-                long now = System.currentTimeMillis();
-                Method getItem = items.get(0).getClass().getMethod("getItem");
-                Class<?> detail = getItem.getReturnType();
-                Method getName = detail.getMethod("getName");
-                Method getAppId = detail.getMethod("getSteamAppIdInt");
-                for (Object item : items) {
-                    Object data = getItem.invoke(item);
-                    String name = (String) getName.invoke(data);
-                    int appId = (Integer) getAppId.invoke(data);
-                    String key = accountKey() + "seen/" + appId;
-                    long found = 0;
-                    if (id != null && appId > 0) {
-                        found = preferences.getLong(key, -1);
-                        if (found == -1) {
-                            found = seenLibrary ? now : 0;
-                            if (updates == null) updates = preferences.edit();
-                            updates.putLong(key, found);
-                        }
-                    }
-                    if (id != null && appId > 0) {
-                        String licenseKey = accountKey() + "license/" + appId;
-                        long savedDate = preferences.getLong(licenseKey, 0);
-                        Long licenseDate = dates.get(appId);
-                        if (licenseDate != null && savedDate != licenseDate) {
-                            if (updates == null) updates = preferences.edit();
-                            updates.putLong(licenseKey, licenseDate);
-                        }
-                        if (licenseDate != null) found = licenseDate;
-                        else if (savedDate > 0) found = savedDate;
-                    }
-                    games.add(new Game(item, name == null ? "" : name, found));
-                }
-                if (updates != null) updates.putBoolean(accountKey() + "initialized", true).apply();
+            Object entries = licenseEntries(id);
+            boolean licensesChanged = accountChanged || entries != lastLicenseEntries;
+            if (licensesChanged) {
+                dates = licenseDates(entries);
+                lastLicenseEntries = entries;
             }
-            games.sort(SuperSteamLibraryOrder.comparator(mode));
-            List<Object> result = new ArrayList<>(games.size());
+            if (!items.isEmpty() && id != null && id > 0 && !mode.alphabetical() && dates.isEmpty()) {
+                requestDates(this, id);
+            }
+            if (items != lastOutput || licensesChanged) preparedGames = prepareGames(items, id);
+            preparedGames.sort(SuperSteamLibraryOrder.comparator(mode));
+
+            List<Object> result = new ArrayList<>(preparedGames.size());
             positions.clear();
-            for (Game game : games) {
+            boolean showLetters = mode.alphabetical() && !preparedGames.isEmpty();
+            for (Game game : preparedGames) {
                 // The recycler prepends the platform tabs and Steam account header.
-                positions.putIfAbsent(game.section, result.size() + 2);
+                if (showLetters) positions.putIfAbsent(game.section, result.size() + 2);
                 result.add(game.item);
             }
-            sortButton.setEnabled(!games.isEmpty());
+            sortButton.setEnabled(!preparedGames.isEmpty());
             sortButton.setContentDescription("Sort games. " + mode.label);
-            rail.setVisibility(mode.alphabetical() && !games.isEmpty() ? View.VISIBLE : View.GONE);
-            rail.refresh();
+            rail.setVisibility(showLetters ? View.VISIBLE : View.GONE);
+            if (showLetters) rail.refresh();
+            lastOutput = result;
             return result;
+        }
+
+        private List<Game> prepareGames(List<?> items, Long id) throws ReflectiveOperationException {
+            List<Game> games = new ArrayList<>(items.size());
+            if (items.isEmpty()) return games;
+            boolean seenLibrary = id != null && preferences.getBoolean(accountKey() + "initialized", false);
+            SharedPreferences.Editor updates = null;
+            long now = System.currentTimeMillis();
+            Method getItem = items.get(0).getClass().getMethod("getItem");
+            Class<?> detail = getItem.getReturnType();
+            Method getName = detail.getMethod("getName");
+            Method getAppId = detail.getMethod("getSteamAppIdInt");
+            for (Object item : items) {
+                Object data = getItem.invoke(item);
+                String name = (String) getName.invoke(data);
+                int appId = (Integer) getAppId.invoke(data);
+                String key = accountKey() + "seen/" + appId;
+                long found = 0;
+                if (id != null && appId > 0) {
+                    found = preferences.getLong(key, -1);
+                    if (found == -1) {
+                        found = seenLibrary ? now : 0;
+                        if (updates == null) updates = preferences.edit();
+                        updates.putLong(key, found);
+                    }
+                }
+                if (id != null && appId > 0) {
+                    String licenseKey = accountKey() + "license/" + appId;
+                    long savedDate = preferences.getLong(licenseKey, 0);
+                    Long licenseDate = dates.get(appId);
+                    if (licenseDate != null && savedDate != licenseDate) {
+                        if (updates == null) updates = preferences.edit();
+                        updates.putLong(licenseKey, licenseDate);
+                    }
+                    if (licenseDate != null) found = licenseDate;
+                    else if (savedDate > 0) found = savedDate;
+                }
+                games.add(new Game(item, name == null ? "" : name, found));
+            }
+            if (updates != null) updates.putBoolean(accountKey() + "initialized", true).apply();
+            return games;
         }
 
         String accountKey() {
