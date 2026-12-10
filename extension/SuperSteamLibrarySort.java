@@ -1,0 +1,327 @@
+package com.xj.winemu.sidebar;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+import com.xj.winemu.sidebar.SuperSteamLibraryOrder.Game;
+import com.xj.winemu.sidebar.SuperSteamLibraryOrder.Mode;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+public final class SuperSteamLibrarySort {
+    private static final Map<Object, Controls> controllers = new WeakHashMap<>();
+    private static final String LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+    private static final int PANEL_COLOR = 0xff21242a;
+    private static final int HIGHLIGHT = 0xff67b0eb;
+
+    private SuperSteamLibrarySort() {}
+
+    public static List<?> sort(Object owner, View list, List<?> games, Long accountId) {
+        if (list == null || games == null) return games;
+        Controls controls = controllers.get(owner);
+        if (controls == null) {
+            if (!(list.getParent() instanceof FrameLayout)) return games;
+            controls = new Controls(owner, list);
+            controllers.put(owner, controls);
+        }
+        try {
+            return controls.sort(games, accountId);
+        } catch (ReflectiveOperationException e) {
+            android.util.Log.w("SuperSteamSort", "Could not read the Steam library", e);
+            return games;
+        }
+    }
+
+    public static void hide(Object owner) {
+        Controls controls = controllers.remove(owner);
+        if (controls != null) controls.close();
+    }
+
+    private static int dp(View view, int value) {
+        return Math.round(value * view.getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable background(int color, float radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(radius);
+        return drawable;
+    }
+
+    private static Map<Integer, Long> licenseDates(Long accountId) {
+        Map<Integer, Long> dates = new HashMap<>();
+        if (accountId == null) return dates;
+        try {
+            Class<?> type = Class.forName("com.xj.standalone.steam.wrapper.SteamCaches");
+            Map<?, ?> cache = (Map<?, ?>) type.getField("b").get(null);
+            Object cached = cache.get(accountId);
+            if (!(cached instanceof List)) return dates;
+            for (Object entry : (List<?>) cached) {
+                Object license = entry.getClass().getMethod("getLicense").invoke(entry);
+                if (license == null) continue;
+                Date date = (Date) license.getClass().getMethod("getTimeCreated").invoke(license);
+                if (date == null || date.getTime() <= 0) continue;
+                int appId = (Integer) entry.getClass().getMethod("getAppId").invoke(entry);
+                dates.merge(appId, date.getTime(), Math::min);
+            }
+        } catch (ReflectiveOperationException e) {
+            android.util.Log.d("SuperSteamSort", "Steam license dates unavailable");
+        }
+        return dates;
+    }
+
+    private static final class Controls {
+        final WeakReference<Object> owner;
+        final View list;
+        final FrameLayout parent;
+        final LinearLayout column;
+        final Button sortButton;
+        final LetterRail rail;
+        final int originalEndPadding;
+        final int gutter;
+        final SharedPreferences preferences;
+        final Map<Character, Integer> positions = new HashMap<>();
+        Mode mode = Mode.NEWEST;
+        Long accountId;
+        PopupWindow popup;
+
+        Controls(Object owner, View list) {
+            this.owner = new WeakReference<>(owner);
+            this.list = list;
+            parent = (FrameLayout) list.getParent();
+            Context context = list.getContext();
+            preferences = context.getSharedPreferences("super_steam_library_sort", Context.MODE_PRIVATE);
+            gutter = dp(list, 52);
+            originalEndPadding = list.getPaddingEnd();
+
+            column = new LinearLayout(context);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.CENTER_HORIZONTAL);
+            sortButton = new Button(context);
+            sortButton.setText("Sort");
+            sortButton.setAllCaps(false);
+            sortButton.setTextColor(Color.WHITE);
+            sortButton.setTextSize(12);
+            sortButton.setMinWidth(0);
+            sortButton.setMinimumWidth(0);
+            sortButton.setPadding(0, 0, 0, 0);
+            sortButton.setBackgroundTintList(ColorStateList.valueOf(PANEL_COLOR));
+            sortButton.setOnClickListener(v -> showMenu());
+            column.addView(sortButton, new LinearLayout.LayoutParams(dp(list, 46), dp(list, 44)));
+
+            rail = new LetterRail(context, this);
+            rail.setBackground(background(PANEL_COLOR, dp(list, 10)));
+            LinearLayout.LayoutParams railLayout = new LinearLayout.LayoutParams(dp(list, 32), 0, 1);
+            railLayout.topMargin = dp(list, 4);
+            column.addView(rail, railLayout);
+            FrameLayout.LayoutParams layout = new FrameLayout.LayoutParams(
+                gutter, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.END);
+            FrameLayout.LayoutParams listLayout = (FrameLayout.LayoutParams) list.getLayoutParams();
+            layout.topMargin = listLayout.topMargin;
+            layout.bottomMargin = dp(list, 8);
+            column.setElevation(dp(list, 5));
+            parent.addView(column, layout);
+            list.setPaddingRelative(list.getPaddingStart(), list.getPaddingTop(),
+                originalEndPadding + gutter, list.getPaddingBottom());
+        }
+
+        List<?> sort(List<?> items, Long id) throws ReflectiveOperationException {
+            if (!java.util.Objects.equals(accountId, id)) {
+                accountId = id;
+                int saved = preferences.getInt(accountKey() + "mode", Mode.NEWEST.ordinal());
+                mode = saved >= 0 && saved < Mode.values().length ? Mode.values()[saved] : Mode.NEWEST;
+            }
+            List<Game> games = new ArrayList<>(items.size());
+            if (!items.isEmpty()) {
+                Map<Integer, Long> dates = licenseDates(id);
+                boolean seenLibrary = id != null && preferences.getBoolean(accountKey() + "initialized", false);
+                SharedPreferences.Editor updates = null;
+                long now = System.currentTimeMillis();
+                Method getItem = items.get(0).getClass().getMethod("getItem");
+                Class<?> detail = getItem.getReturnType();
+                Method getName = detail.getMethod("getName");
+                Method getAppId = detail.getMethod("getSteamAppIdInt");
+                for (Object item : items) {
+                    Object data = getItem.invoke(item);
+                    String name = (String) getName.invoke(data);
+                    int appId = (Integer) getAppId.invoke(data);
+                    String key = accountKey() + "seen/" + appId;
+                    long found = 0;
+                    if (id != null && appId > 0) {
+                        found = preferences.getLong(key, -1);
+                        if (found == -1) {
+                            found = seenLibrary ? now : 0;
+                            if (updates == null) updates = preferences.edit();
+                            updates.putLong(key, found);
+                        }
+                    }
+                    games.add(new Game(item, name == null ? "" : name,
+                        dates.getOrDefault(appId, found)));
+                }
+                if (updates != null) updates.putBoolean(accountKey() + "initialized", true).apply();
+            }
+            games.sort(SuperSteamLibraryOrder.comparator(mode));
+            List<Object> result = new ArrayList<>(games.size());
+            positions.clear();
+            for (Game game : games) {
+                // The recycler prepends the platform tabs and Steam account header.
+                positions.putIfAbsent(game.section, result.size() + 2);
+                result.add(game.item);
+            }
+            sortButton.setEnabled(!games.isEmpty());
+            sortButton.setContentDescription("Sort games. " + mode.label);
+            rail.setVisibility(mode.alphabetical() && !games.isEmpty() ? View.VISIBLE : View.GONE);
+            rail.refresh();
+            return result;
+        }
+
+        String accountKey() {
+            return "account/" + accountId + "/";
+        }
+
+        void showMenu() {
+            RadioGroup choices = new RadioGroup(list.getContext());
+            choices.setPadding(dp(list, 8), dp(list, 6), dp(list, 12), dp(list, 6));
+            choices.setOrientation(LinearLayout.VERTICAL);
+            choices.setBackground(background(PANEL_COLOR, dp(list, 10)));
+            PopupWindow window = new PopupWindow(choices, dp(list, 244), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            window.setBackgroundDrawable(background(PANEL_COLOR, dp(list, 10)));
+            window.setElevation(dp(list, 12));
+            window.setOutsideTouchable(true);
+            for (Mode option : Mode.values()) {
+                RadioButton choice = new RadioButton(list.getContext());
+                choice.setId(View.generateViewId());
+                choice.setText(option.label);
+                choice.setTextColor(Color.WHITE);
+                choice.setButtonTintList(ColorStateList.valueOf(HIGHLIGHT));
+                choice.setMinHeight(dp(list, 42));
+                choices.addView(choice);
+                if (option == mode) choices.check(choice.getId());
+                choice.setOnClickListener(v -> {
+                    window.dismiss();
+                    select(option);
+                });
+            }
+            popup = window;
+            window.setOnDismissListener(() -> popup = null);
+            window.showAsDropDown(sortButton, 0, 0, Gravity.END);
+        }
+
+        void select(Mode option) {
+            if (mode == option) return;
+            Object target = owner.get();
+            if (target == null) return;
+            mode = option;
+            if (accountId != null) preferences.edit().putInt(accountKey() + "mode", option.ordinal()).apply();
+            try {
+                target.getClass().getMethod("u").invoke(target);
+                scrollTo(0);
+            } catch (ReflectiveOperationException e) {
+                android.util.Log.w("SuperSteamSort", "Could not update Steam sort order", e);
+            }
+        }
+
+        void scrollTo(int position) {
+            try {
+                Object layout = list.getClass().getMethod("getLayoutManager").invoke(list);
+                if (layout != null) {
+                    layout.getClass().getMethod("scrollToPositionWithOffset", int.class, int.class)
+                        .invoke(layout, position, 0);
+                }
+            } catch (ReflectiveOperationException e) {
+                android.util.Log.w("SuperSteamSort", "Could not jump within the Steam library", e);
+            }
+        }
+
+        void close() {
+            if (popup != null) popup.dismiss();
+            parent.removeView(column);
+            list.setPaddingRelative(list.getPaddingStart(), list.getPaddingTop(), originalEndPadding, list.getPaddingBottom());
+        }
+    }
+
+    private static final class LetterRail extends LinearLayout {
+        final Controls controls;
+        String letters = LETTERS;
+        int lastTouch = -1;
+
+        LetterRail(Context context, Controls controls) {
+            super(context);
+            this.controls = controls;
+            setOrientation(VERTICAL);
+            for (int i = 0; i < LETTERS.length(); i++) {
+                final int position = i;
+                TextView label = new TextView(context);
+                label.setTextSize(10);
+                label.setIncludeFontPadding(false);
+                label.setGravity(Gravity.CENTER);
+                label.setOnClickListener(v -> jump(position));
+                addView(label, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            }
+        }
+
+        void refresh() {
+            letters = controls.mode == Mode.Z_TO_A ? "ZYXWVUTSRQPONMLKJIHGFEDCBA#" : LETTERS;
+            for (int i = 0; i < letters.length(); i++) {
+                TextView label = (TextView) getChildAt(i);
+                char letter = letters.charAt(i);
+                boolean available = controls.positions.containsKey(letter);
+                label.setText(String.valueOf(letter));
+                label.setTextColor(available ? Color.WHITE : 0xff818690);
+                label.setEnabled(available);
+                label.setFocusable(available);
+            }
+        }
+
+        void jump(int index) {
+            Integer target = controls.positions.get(letters.charAt(index));
+            if (target != null) controls.scrollTo(target);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            return true;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                lastTouch = -1;
+                return true;
+            }
+            if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) && getHeight() > 0) {
+                // Match the actual weighted child bounds, including rounded pixel heights.
+                for (int index = 0; index < getChildCount(); index++) {
+                    if (event.getY() < getChildAt(index).getBottom() || index == getChildCount() - 1) {
+                        if (index != lastTouch) {
+                            lastTouch = index;
+                            jump(index);
+                        }
+                        break;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+}
