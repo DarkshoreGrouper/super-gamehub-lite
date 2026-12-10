@@ -47,6 +47,21 @@ public final class SuperSteamStore {
         if (dialog != null) dialog.dismiss();
     }
 
+    public static boolean isOpen(Object target) {
+        Dialog dialog = pages.get(target);
+        return dialog != null && dialog.isShowing();
+    }
+
+    public static void downloadResult(Object target, boolean launched, Object result) {
+        Activity activity = (Activity) target;
+        activity.runOnUiThread(() -> {
+            if (!isOpen(activity)) return;
+            boolean queued = "StartNewDownload".equals(result);
+            SuperSteamTrace.storeDownloadResult(launched, queued, result);
+            if (queued || launched) pages.get(activity).dismiss();
+        });
+    }
+
     private static final class StorePage {
         private final Activity activity;
         private final String appId;

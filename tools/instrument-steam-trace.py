@@ -155,6 +155,95 @@ p.write_text(p.read_text() + f"""
 .end method
 """)
 
+config = 'Lcom/xj/launch/strategy/api/LauncherConfig;'
+game_info = 'Lcom/xj/common/data/gameinfo/LauncherGameInfo;'
+download_dialog = 'Lcom/xj/common/dialog/DownloadGameSizeInfoDialog'
+steam_service = 'Lcom/xj/common/service/ISteamGameService'
+download_manager = 'Lcom/xj/standalone/steam/core/SteamDownloadManager;'
+callback = 'Lcom/xj/landscape/launcher/launcher/strategy/f;'
+
+# Keep the launch strategy for catalog and existing installations. For a new
+# Steam Store install, use the original size dialog and its confirmation handler.
+launch_call = (
+    '    invoke-virtual {v2, v1}, Lcom/xj/landscape/launcher/launcher/AppLauncher;'
+    f'->k({config})Lcom/xj/launch/strategy/api/LaunchResult;'
+)
+def open_catalogless_install(s):
+    if s.count(launch_call) != 1:
+        raise RuntimeError('Steam detail launch call changed')
+    return s.replace(launch_call, f"""    invoke-direct {{v0, v1}}, {detail}->superShowSteamDownload({config})Z
+    move-result v3
+    if-eqz v3, :super_standard_launch
+    const/4 v2, 0x0
+    goto :cond_b
+
+    :super_standard_launch
+{launch_call}""")
+
+edit(activity, 'o3()V', open_catalogless_install)
+edit(activity, f'p3({detail}ZLjava/lang/String;)Lkotlin/Unit;',
+     entry(f'    invoke-static/range {{p0 .. p2}}, {store}->downloadResult(Ljava/lang/Object;ZLjava/lang/Object;)V\n'))
+
+p.write_text(p.read_text() + f"""
+.method private superShowSteamDownload({config})Z
+    .locals 7
+
+    invoke-static {{p0}}, {store}->isOpen(Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :standard
+
+    invoke-virtual {{p1}}, {config}->f(){game_info}
+    move-result-object v6
+    invoke-virtual {{v6}}, {game_info}->getId()I
+    move-result v0
+    if-gtz v0, :standard
+
+    iget-object v0, p0, {detail}->a:{entity}
+    invoke-virtual {{v0}}, {entity}->getFilePath()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {{v1}}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+    move-result v1
+    if-eqz v1, :standard
+
+    invoke-virtual {{v0}}, {entity}->getSteamAppIdInt()I
+    move-result v4
+    if-lez v4, :standard
+
+    sget-object v0, {steam_service};->a:{steam_service}$Companion;
+    invoke-virtual {{v0}}, {steam_service}$Companion;->a(){steam_service};
+    move-result-object v0
+    if-eqz v0, :standard
+    invoke-interface {{v0}}, {steam_service};->l()Z
+    move-result v0
+    if-eqz v0, :standard
+
+    sget-object v0, {download_manager}->a:{download_manager}
+    invoke-virtual {{v0, v4}}, {download_manager}->t0(I)Z
+    move-result v1
+    if-nez v1, :standard
+    invoke-virtual {{v0, v4}}, {download_manager}->v0(I)Z
+    move-result v1
+    if-nez v1, :standard
+
+    new-instance v5, {callback}
+    invoke-direct {{v5, v4, v6, p1}}, {callback}-><init>(I{game_info}{config})V
+    invoke-virtual {{v6}}, {game_info}->getCoverImage()Ljava/lang/String;
+    move-result-object v2
+    invoke-virtual {{v6}}, {game_info}->getName()Ljava/lang/String;
+    move-result-object v3
+    sget-object v0, {download_dialog};->m:{download_dialog}$Companion;
+    move-object v1, p0
+    invoke-virtual/range {{v0 .. v5}}, {download_dialog}$Companion;->a(Landroidx/fragment/app/FragmentActivity;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/functions/Function1;)V
+    invoke-static {{v4}}, {owner}->storeDownloadDialog(I)V
+    const/4 v0, 0x1
+    return v0
+
+    :standard
+    const/4 v0, 0x0
+    return v0
+.end method
+""")
+
 # Preserve Glide's native redirect handling and retry only its 404 exception.
 p=root/glide
 s=p.read_text()

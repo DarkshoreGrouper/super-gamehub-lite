@@ -149,6 +149,14 @@ public final class SuperSteamTrace {
         record(error != null, "Steam Store native action appid=" + appId
             + (error == null ? " dispatched" : " failed: " + error.getClass().getSimpleName()));
     }
+    public static void storeDownloadDialog(int appId) {
+        record(false, "Steam download confirmation requested appid=" + appId);
+    }
+    static void storeDownloadResult(boolean launched, boolean queued, Object result) {
+        String status = queued ? "queued" : launched ? "launched"
+            : "login".equals(result) ? "login needed" : "buy".equals(result) ? "no license" : "finished";
+        record(false, "Steam native game action result=" + status);
+    }
     public static void detailId(int id) { record(false, "detail numeric id=" + id); }
     public static void detailString(Object id) {
         String s=String.valueOf(id);
