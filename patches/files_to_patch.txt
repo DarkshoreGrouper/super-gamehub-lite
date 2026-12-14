@@ -257,3 +257,4 @@ smali_classes4/com/xj/winemu/settings/models/PcGameSettingsKt$addSteamSetting$1$
 smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog.smali
 smali_classes4/com/xj/winemu/settings/SelectAndDownloadDialog$initRvData$1$1.smali
 smali_classes4/com/xj/winemu/settings/holder/InputTypeViewHolder.smali
+smali_classes5/com/xj/landscape/launcher/ui/steam/SteamUserInfoViewHolder.smali

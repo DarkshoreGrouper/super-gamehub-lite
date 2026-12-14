@@ -2888,3 +2888,4 @@ res/mipmap-xhdpi/ic_launcher_mono.png
 res/mipmap-xxhdpi/ic_launcher_mono.png
 res/mipmap-xxxhdpi/ic_launcher_mono.png
 smali_classes5/com/xj/module/steam/game/SteamFamilyLibrary.smali
+smali_classes5/com/xj/landscape/launcher/ui/steam/SuperSteamSwitchAccount.smali
