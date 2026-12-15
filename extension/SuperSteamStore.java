@@ -79,7 +79,7 @@ public final class SuperSteamStore {
         return background;
     }
 
-    private static void style(Button button, int color) {
+    static void style(Button button, int color) {
         Context context = button.getContext();
         GradientDrawable focused = background(context, color);
         focused.setStroke(dp(context, 1), 0xff70aaff);
