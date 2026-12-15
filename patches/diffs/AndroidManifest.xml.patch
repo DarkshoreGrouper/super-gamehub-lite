@@ -165,7 +165,7 @@
          <activity android:enabled="true" android:exported="false" android:launchMode="singleTask" android:name="com.xj.landscape.launcher.devicemanagement.PermissionsActivity" android:noHistory="true" android:screenOrientation="sensorLandscape" android:theme="@style/TransparentActivityTheme">
              <intent-filter>
                  <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/>
-@@ -188,9 +128,6 @@
+@@ -188,12 +128,10 @@
              <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/device_filter"/>
          </activity>
          <activity android:name="com.xj.landscape.launcher.ui.social.UserInfoActivity" android:screenOrientation="sensorLandscape" android:theme="@style/ActivityTranslucent"/>
@@ -175,7 +175,11 @@
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.ui.guide.GuideNotConnectGamePadActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.luck.picture.lib.basic.PictureSelectorSupporterActivity" android:screenOrientation="sensorLandscape" android:theme="@style/Base.Theme.NoActionBar"/>
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.ui.notification.CommonFragmentActivity" android:screenOrientation="sensorLandscape" android:theme="@style/ActivityTranslucent"/>
-@@ -201,7 +138,7 @@
++        <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:exported="false" android:name="com.xj.landscape.launcher.ui.steam.SuperSteamProfileActivity" android:screenOrientation="sensorLandscape" android:theme="@style/Theme.Component"/>
+         <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.ui.usercenter.UserCenterActivity" android:screenOrientation="sensorLandscape"/>
+         <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.ui.guide.GuideEmailValidateActivity" android:screenOrientation="sensorLandscape"/>
+         <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.test.FocusCusViewActivity" android:screenOrientation="sensorLandscape"/>
+@@ -201,7 +139,7 @@
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.ui.guide.GuideCreateInfoActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.landscape.launcher.ui.preview.PreviewImageActivity" android:screenOrientation="sensorLandscape"/>
          <service android:name="com.xj.apk.update.service.DownloadService"/>
@@ -184,7 +188,7 @@
              <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/app_update_file"/>
          </provider>
          <activity android:configChanges="keyboardHidden|orientation|screenSize" android:name="com.xj.apk.update.view.UpdateDialogActivity" android:theme="@style/AppUpdate.UpdateDialog"/>
-@@ -210,7 +147,7 @@
+@@ -210,7 +148,7 @@
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.xj.devicesetting.gamepad.GamePadTestActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.xj.devicesetting.gamepad.StretchHandleTestActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.xj.devicesetting.gamepad.GamePadCalibrationActivity" android:screenOrientation="sensorLandscape"/>
@@ -193,7 +197,7 @@
              <intent-filter>
                  <category android:name="android.intent.category.DEFAULT"/>
              </intent-filter>
-@@ -245,11 +182,13 @@
+@@ -245,11 +183,13 @@
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.xj.ota.ui.G8TypeCOtaActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:name="com.xj.ota.ui.X5sOTAActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale" android:label="@string/app_name" android:name="com.xj.ota.ui.FileActivity" android:screenOrientation="portrait"/>
@@ -212,7 +216,7 @@
          <activity android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize" android:name="com.xj.winemu.settings.PcGameSettingsActivity" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="stateHidden|adjustPan"/>
          <activity android:configChanges="orientation" android:name="com.xj.winemu.ui.gamelibrary.env.ui.EnvLayerDetailActivity" android:screenOrientation="sensorLandscape"/>
          <service android:exported="false" android:name="com.xj.winemu.download.service.UnzipService"/>
-@@ -260,99 +199,18 @@
+@@ -260,99 +200,18 @@
          <activity android:configChanges="orientation" android:name="com.xj.winemu.settings.translations.WinEmuTranslationParametersActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="orientation" android:name="com.xj.winemu.settings.translations.WinEmuTranslationConfigEditActivity" android:screenOrientation="sensorLandscape"/>
          <activity android:configChanges="orientation" android:name="com.xj.winemu.settings.translations.GameTranslationParametersActivity" android:screenOrientation="sensorLandscape"/>
@@ -314,7 +318,7 @@
          <receiver android:enabled="true" android:exported="false" android:name="com.xj.muugi.shortcut.special.AutoCreateBroadcastReceiver">
              <intent-filter>
                  <action android:name="com.shortcut.core.auto_create"/>
-@@ -367,40 +225,20 @@
+@@ -367,40 +226,20 @@
          <activity android:configChanges="keyboardHidden|orientation|screenSize" android:name="com.yalantis.ucrop.UCropMultipleActivity" android:screenOrientation="portrait" android:theme="@style/Theme.AppCompat.Light.NoActionBar"/>
          <meta-data android:name="android.notch_support" android:value="true"/>
          <activity android:name="com.lxj.xpopup.util.XPermission$PermissionActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
@@ -359,7 +363,7 @@
              <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/util_code_provider_paths"/>
          </provider>
          <service android:exported="false" android:name="com.blankj.utilcode.util.MessengerUtils$ServerService">
-@@ -408,104 +246,22 @@
+@@ -408,104 +247,22 @@
                  <action android:name="com.xiaoji.egggame.messenger"/>
              </intent-filter>
          </service>

@@ -9,35 +9,28 @@
  
      const-string v0, "this$0"
  
-@@ -116,9 +116,24 @@
+@@ -116,9 +116,17 @@
  
      invoke-virtual {p0}, Lcom/xj/common/view/focus/focus/view/FocusableFrameLayout;->r()V
  
 -    sget-object p0, Lcom/xj/common/router/PageRouterUtils;->a:Lcom/xj/common/router/PageRouterUtils;
 -
 -    invoke-virtual {p0}, Lcom/xj/common/router/PageRouterUtils;->m()V
-+    # CommonFragmentActivity selects the Steam profile with pageId 4.
 +    invoke-virtual {p1}, Landroid/view/View;->getContext()Landroid/content/Context;
 +
 +    move-result-object v0
 +
 +    new-instance v1, Landroid/content/Intent;
 +
-+    const-class v2, Lcom/xj/landscape/launcher/ui/notification/CommonFragmentActivity;
++    const-class v2, Lcom/xj/landscape/launcher/ui/steam/SuperSteamProfileActivity;
 +
 +    invoke-direct {v1, v0, v2}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
-+
-+    const-string v2, "pageId"
-+
-+    const-string p1, "4"
-+
-+    invoke-virtual {v1, v2, p1}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
 +
 +    invoke-virtual {v0, v1}, Landroid/content/Context;->startActivity(Landroid/content/Intent;)V
  
      sget-object p0, Lkotlin/Unit;->a:Lkotlin/Unit;
  
-@@ -391,5 +406,19 @@
+@@ -391,5 +399,19 @@
  
      invoke-static {p1}, Lcom/xj/common/view/focus/focus/view/FocusViewsExtKt;->b(Landroid/view/View;)V
  
