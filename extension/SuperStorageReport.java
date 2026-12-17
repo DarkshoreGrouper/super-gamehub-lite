@@ -11,6 +11,8 @@ import android.system.StructStat;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -22,6 +24,10 @@ import java.util.Set;
 final class SuperStorageReport {
     private static final long MIN_ENTRY_BYTES = 64L * 1024 * 1024;
     private static final int MAX_ENTRIES = 45;
+    private static final int PATH_OF_EXILE_APP_ID = 238960;
+    private static final String STEAM_GAMES = "Steam/steamapps/common";
+    private static final String PATH_OF_EXILE = "Path of Exile";
+    private static final String PENDING_DELETE = ".super-poe-download-cleanup";
 
     static void show(Context context) {
         TextView text = new TextView(context);
@@ -35,6 +41,7 @@ final class SuperStorageReport {
             .setTitle("App storage")
             .setView(scroll)
             .setPositiveButton("Copy", null)
+            .setNeutralButton("Remove partial PoE", null)
             .setNegativeButton("Close", null)
             .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
@@ -44,17 +51,98 @@ final class SuperStorageReport {
                 clipboard.setPrimaryClip(ClipData.newPlainText("GameHub app storage", text.getText()));
             }
         });
+        File games = new File(context.getFilesDir(), STEAM_GAMES);
+        android.widget.Button cleanup = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        cleanup.setEnabled(false);
+        cleanup.setOnClickListener(view -> new AlertDialog.Builder(context)
+            .setTitle("Remove partial Path of Exile download?")
+            .setMessage("This deletes the leftover Steam download for Path of Exile. "
+                + "If you want to resume the Steam download later, keep these files.")
+            .setNegativeButton("Keep files", null)
+            .setPositiveButton("Delete files", (confirm, which) -> {
+                cleanup.setEnabled(false);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                text.setText("Removing partial Path of Exile files…");
+                new Thread(() -> {
+                    String result = removePartialPoe(context);
+                    String report = new SuperStorageReport().measure(context);
+                    text.post(() -> {
+                        if (!dialog.isShowing()) return;
+                        text.setText(result + "\n\n" + report);
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                        cleanup.setEnabled(hasPartialPoe(games));
+                    });
+                }, "gamehub-remove-partial-poe").start();
+            })
+            .show());
         Thread worker = new Thread(() -> {
             String report = new SuperStorageReport().measure(context);
             text.post(() -> {
                 if (dialog.isShowing()) {
                     text.setText(report);
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    cleanup.setEnabled(hasPartialPoe(games));
                 }
             });
         }, "gamehub-storage-report");
         dialog.setOnDismissListener(ignored -> worker.interrupt());
         worker.start();
+    }
+
+    private static boolean hasPartialPoe(File games) {
+        return new File(games, PATH_OF_EXILE).isDirectory()
+            || new File(games, PENDING_DELETE).isDirectory();
+    }
+
+    private static String removePartialPoe(Context context) {
+        try {
+            File games = new File(context.getFilesDir().getCanonicalFile(), STEAM_GAMES);
+            if (!games.getCanonicalFile().equals(games) || !games.isDirectory()) {
+                return "Could not verify the Steam games folder.";
+            }
+
+            File game = new File(games, PATH_OF_EXILE);
+            File pending = new File(games, PENDING_DELETE);
+            if (!game.getCanonicalFile().equals(game) || !pending.getCanonicalFile().equals(pending)) {
+                return "The Path of Exile folder resolves to an unexpected location.";
+            }
+
+            if (pending.isDirectory()) deleteTree(pending);
+            if (!game.isDirectory()) return "No partial Path of Exile download remains.";
+            if (new File(game, "Content.ggpk").exists()) {
+                return "This folder contains a standalone Path of Exile installation.";
+            }
+
+            Class<?> type = Class.forName("com.xj.standalone.steam.core.SteamDownloadManager");
+            Object manager = type.getField("a").get(null);
+            if (Boolean.TRUE.equals(type.getMethod("t0", int.class).invoke(manager, PATH_OF_EXILE_APP_ID))) {
+                return "Path of Exile is marked as installed. Uninstall it from the game library.";
+            }
+            Map<?, ?> tasks = (Map<?, ?>) type.getMethod("d0").invoke(manager);
+            if (tasks.containsKey((long) PATH_OF_EXILE_APP_ID)
+                || Boolean.TRUE.equals(type.getMethod("n0").invoke(manager))
+                || Boolean.TRUE.equals(type.getMethod("u0", int.class).invoke(manager, PATH_OF_EXILE_APP_ID))) {
+                return "Steam has an active download or a Path of Exile task. Cancel it before removing files.";
+            }
+
+            if (pending.exists()) return "An unexpected entry is blocking cleanup.";
+            Os.rename(game.getPath(), pending.getPath());
+            deleteTree(pending);
+            return "Removed the partial Path of Exile download.";
+        } catch (ReflectiveOperationException | ClassCastException error) {
+            return "Could not verify whether the Steam download is safe to remove.";
+        } catch (IOException | ErrnoException | SecurityException error) {
+            return "Cleanup could not finish. You can retry from this window.";
+        }
+    }
+
+    private static void deleteTree(File path) throws ErrnoException, IOException {
+        if (OsConstants.S_ISDIR(Os.lstat(path.getPath()).st_mode)) {
+            File[] children = path.listFiles();
+            if (children == null) throw new IOException("Could not list download directory");
+            for (File child : children) deleteTree(child);
+        }
+        Files.delete(path.toPath());
     }
 
     private final Set<String> hardLinks = new HashSet<>();
