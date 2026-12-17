@@ -31,6 +31,8 @@ final class SuperSteamLogcat {
     private static final Pattern SECRET_FIELD = Pattern.compile(
         "(?i)\\b(?:[\\w-]*(?:authorization|cookie|password|passwd|token|secret|api[_-]?key|"
             + "credential|session[_-]?id|login[_-]?key|auth[_-]?code)[\\w-]*)[\"']?\\s*[:=]");
+    private static final Pattern DEPOT_KEY = Pattern.compile(
+        "(?i)(\\bdepotKey\\s*=\\s*)\\[[^\\]\\r\\n]*\\]");
     private static final Pattern LONG_VALUE = Pattern.compile(
         "(?i)(?<![\\w-])(?:[a-z0-9_-]{40,}|[a-f0-9]{32,}|7656119[0-9]{10})(?![\\w-])");
 
@@ -172,7 +174,8 @@ final class SuperSteamLogcat {
 
     static String sanitize(String line) {
         if (SECRET_FIELD.matcher(line).find()) return "[Credential-related log entry hidden]";
-        String filtered = LONG_VALUE.matcher(URL.matcher(line).replaceAll("[URL hidden]"))
+        String withoutKeys = DEPOT_KEY.matcher(line).replaceAll("$1[hidden]");
+        String filtered = LONG_VALUE.matcher(URL.matcher(withoutKeys).replaceAll("[URL hidden]"))
             .replaceAll("[ID or secret hidden]");
         return filtered.length() <= MAX_LINE_LENGTH
             ? filtered : filtered.substring(0, MAX_LINE_LENGTH) + "…";

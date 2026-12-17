@@ -633,6 +633,7 @@ main() {
     python3 "$SCRIPT_DIR/tools/patch-steam-store-page.py" "$WORK_DIR/decompiled"
     python3 "$SCRIPT_DIR/tools/patch-steam-web.py" "$WORK_DIR/decompiled"
     python3 "$SCRIPT_DIR/tools/patch-steam-download-notification.py" "$WORK_DIR/decompiled"
+    python3 "$SCRIPT_DIR/tools/patch-steam-manifest-cache.py" "$WORK_DIR/decompiled"
     apply_super_version
 
     if [ "$RELEASE" = "true" ]; then
