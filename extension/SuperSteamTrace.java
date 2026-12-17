@@ -87,7 +87,13 @@ public final class SuperSteamTrace {
         content.setOrientation(android.widget.LinearLayout.VERTICAL);
         Button clearButton = new Button(context);
         clearButton.setText("Clear Steam debug log");
-        content.addView(clearButton);
+        android.widget.LinearLayout actions = new android.widget.LinearLayout(context);
+        actions.addView(clearButton);
+        Button storageButton = new Button(context);
+        storageButton.setText("Storage");
+        storageButton.setOnClickListener(v -> SuperStorageReport.show(context));
+        actions.addView(storageButton);
+        content.addView(actions);
         ScrollView scroll = new ScrollView(context);
         content.addView(scroll);
         TextView text = new TextView(context);
