@@ -45,7 +45,37 @@ def patch(root):
     invoke-static {{v1}}, {SERVICE}->requestNotifications(Landroid/app/Activity;)V
 
     invoke-virtual {{v0}}, Lcom/xj/standalone/steam/core/DownloadingTracker;->b()""")
-    manager.write_text(before + signature + body + ".end method" + after)
+    text = before + signature + body + ".end method" + after
+    # On foreground entry the stock client computes whether the task is active, but
+    # restarts it anyway. Only let this path resume a task whose coroutine stopped.
+    text = replace_once(text, '''    xor-int/lit8 v3, v3, 0x1
+
+    new-instance v4, Ljava/lang/StringBuilder;''', '''    xor-int/lit8 v3, v3, 0x1
+
+    if-nez v2, :cond_1
+
+    new-instance v4, Ljava/lang/StringBuilder;''')
+    manager.write_text(text)
+
+    # Keep the saved byte count visible until the downloader reports verified
+    # bytes from its existing on-disk chunk scan.
+    start_task = manager.with_name("SteamDownloadManager$startDownload$job$1.smali")
+    text = start_task.read_text()
+    text = replace_once(text, '''    const-wide/16 v8, 0x0
+
+    invoke-virtual {v0, v8, v9}, Lcom/xj/standalone/steam/data/bean/SteamModuleDownloadEntity;->setProgressSize(J)V
+
+''', "")
+    start_task.write_text(text)
+
+    download_info = manager.with_name("SteamDownloadInfoHelper.smali")
+    text = download_info.read_text()
+    text = replace_once(text, '''    const-wide/16 v3, 0x0
+
+    invoke-virtual {v13, v3, v4}, Lcom/xj/standalone/steam/data/bean/SteamModuleDownloadEntity;->setProgressSize(J)V
+
+''', "")
+    download_info.write_text(text)
 
     callback = root / "smali_classes5/com/xj/module/steam/SteamDownloadCallback.smali"
     text = callback.read_text()

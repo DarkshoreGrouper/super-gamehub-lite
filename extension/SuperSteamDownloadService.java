@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import java.lang.reflect.Method;
@@ -25,6 +26,7 @@ public final class SuperSteamDownloadService extends Service {
     private static final String TAG = "SuperSteamDownload";
     private static final String CHANNEL = "steam_game_downloads";
     private static final int NOTIFICATION_ID = 0x5310;
+    private static final long DOWNLOAD_WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1_000L;
     private static final String TRACK = "track";
     private static final String PAUSE = "pause";
     private static final String CANCEL = "cancel";
@@ -37,6 +39,7 @@ public final class SuperSteamDownloadService extends Service {
     private final Runnable poll = this::refresh;
     private NotificationManager notifications;
     private PendingIntent openAppIntent;
+    private PowerManager.WakeLock downloadWakeLock;
     private int requestedApp;
     private int endedApp;
     private long lastSeen;
@@ -126,6 +129,7 @@ public final class SuperSteamDownloadService extends Service {
                 stopSelfResult(id);
                 return START_NOT_STICKY;
             }
+            keepCpuAwake();
             refresh();
         } else if (current != null && current.appId == intent.getIntExtra(APP_ID, 0)
             && token.equals(intent.getStringExtra(TOKEN))
@@ -207,8 +211,28 @@ public final class SuperSteamDownloadService extends Service {
         }
     }
 
+    private void keepCpuAwake() {
+        try {
+            if (downloadWakeLock == null) {
+                PowerManager power = getSystemService(PowerManager.class);
+                if (power == null) return;
+                downloadWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
+                    getPackageName() + ":steam-download");
+                downloadWakeLock.setReferenceCounted(false);
+            }
+            if (!downloadWakeLock.isHeld()) downloadWakeLock.acquire(DOWNLOAD_WAKE_TIMEOUT_MS);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not keep CPU awake during Steam download", error);
+        }
+    }
+
+    private void releaseDownloadWakeLock() {
+        if (downloadWakeLock != null && downloadWakeLock.isHeld()) downloadWakeLock.release();
+    }
+
     private void stopTracking() {
         handler.removeCallbacks(poll);
+        releaseDownloadWakeLock();
         stopForeground(true);
         stopSelfResult(startId);
     }
@@ -272,6 +296,7 @@ public final class SuperSteamDownloadService extends Service {
     @Override public void onDestroy() {
         if (running == this) running = null;
         handler.removeCallbacksAndMessages(null);
+        releaseDownloadWakeLock();
         super.onDestroy();
     }
 
