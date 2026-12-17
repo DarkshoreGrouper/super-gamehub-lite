@@ -36,6 +36,7 @@ public final class SuperSteamDownloadService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::refresh;
     private NotificationManager notifications;
+    private PendingIntent openAppIntent;
     private int requestedApp;
     private int endedApp;
     private long lastSeen;
@@ -89,6 +90,11 @@ public final class SuperSteamDownloadService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         notifications = getSystemService(NotificationManager.class);
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (launch != null) {
+            openAppIntent = PendingIntent.getActivity(this, NOTIFICATION_ID, launch,
+                PendingIntent.FLAG_IMMUTABLE);
+        }
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(new NotificationChannel(
                 CHANNEL, "Steam game downloads", NotificationManager.IMPORTANCE_LOW));
@@ -227,6 +233,7 @@ public final class SuperSteamDownloadService extends Service {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setOngoing(ongoing);
+        if (openAppIntent != null) builder.setContentIntent(openAppIntent);
         if (ongoing) {
             builder.setProgress(100, snapshot == null ? 0 : snapshot.percent,
                 snapshot == null || snapshot.total <= 0);
