@@ -9,3 +9,12 @@
  
      goto :goto_1
  
+@@ -75,7 +75,7 @@
+ 
+     if-eqz v0, :cond_2
+ 
+-    move v7, v2
++    move v7, v1
+ 
+     goto :goto_2
+ 
