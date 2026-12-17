@@ -2,6 +2,7 @@ package com.xj.winemu.sidebar;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -25,7 +26,8 @@ final class SuperSteamWebSession {
         Object account = api.getField("b").get(null);
         if (expectedAccount <= 0 || accountId(account) != expectedAccount) return null;
         Class<?> continuation = Class.forName("kotlin.coroutines.Continuation");
-        Object client = awaitClient(api, account, continuation);
+        Object client = await(api.getField("a").get(null),
+            api.getMethod("M", account.getClass(), continuation), 20, account);
         if (client == null || currentAccount() != expectedAccount) return null;
 
         Object id = client.getClass().getMethod("E").invoke(client);
@@ -48,7 +50,8 @@ final class SuperSteamWebSession {
         return account == null ? 0 : (Long) account.getClass().getMethod("o").invoke(account);
     }
 
-    private static Object awaitClient(Class<?> api, Object account, Class<?> continuation) throws Exception {
+    static Object await(Object service, Method target, int timeoutSeconds, Object... arguments) throws Exception {
+        Class<?> continuation = Class.forName("kotlin.coroutines.Continuation");
         CompletableFuture<Object> result = new CompletableFuture<>();
         Object context = Class.forName("kotlin.coroutines.EmptyCoroutineContext").getField("INSTANCE").get(null);
         Method throwOnFailure = Class.forName("kotlin.ResultKt").getMethod("b", Object.class);
@@ -64,11 +67,12 @@ final class SuperSteamWebSession {
             }
             return null;
         });
-        Object immediate = api.getMethod("M", account.getClass(), continuation)
-            .invoke(api.getField("a").get(null), account, completion);
+        Object[] call = Arrays.copyOf(arguments, arguments.length + 1);
+        call[arguments.length] = completion;
+        Object immediate = target.invoke(service, call);
         if (!(immediate instanceof Enum<?>) || !"COROUTINE_SUSPENDED".equals(((Enum<?>) immediate).name())) {
             return immediate;
         }
-        return result.get(20, TimeUnit.SECONDS);
+        return result.get(timeoutSeconds, TimeUnit.SECONDS);
     }
 }

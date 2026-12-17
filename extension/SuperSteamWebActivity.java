@@ -24,6 +24,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.ByteArrayInputStream;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -34,7 +35,6 @@ import org.json.JSONObject;
 public final class SuperSteamWebActivity extends Activity {
     private static final String COMMUNITY = "steamcommunity.com";
     private static final String STORE = "store.steampowered.com";
-    private static final String LIBRARY = "https://" + COMMUNITY + "/my/games/?tab=all";
     private static final String[] COOKIE_ORIGINS = {"https://" + COMMUNITY, "https://" + STORE};
     private static final String COOKIE_NAME = "steamLoginSecure";
     private static final Pattern APP = Pattern.compile("^/app/([1-9][0-9]{0,9})(?:/|$)");
@@ -44,13 +44,18 @@ public final class SuperSteamWebActivity extends Activity {
         "^steam://(store|nav/games/details)/([1-9][0-9]{0,9})/?$");
     private static final Pattern STEAM_ACTION = Pattern.compile(
         "^steam://(?:install|run|rungameid)/([1-9][0-9]{0,9})/?$");
+    private static final Executor LIBRARY_WORK = Executors.newSingleThreadExecutor();
     private static final Executor SESSION_WORK = Executors.newSingleThreadExecutor();
 
     private FrameLayout body;
     private TextView status;
     private Button forward;
     private WebView web;
-    private long account;
+    private volatile long account;
+    private volatile SuperSteamWebLibrary library;
+    private boolean loadingLibrary;
+    private String pendingStoreUrl;
+    private String lastStoreUrl;
     private int sessionGeneration;
     private boolean signingIn;
     private boolean signedIn;
@@ -102,7 +107,7 @@ public final class SuperSteamWebActivity extends Activity {
         openingGame = false;
         if (account != SuperSteamWebSession.currentAccount()) {
             startSession();
-        } else if (signedIn && web != null) {
+        } else if (web != null) {
             updatePageAction(web.getUrl());
         }
     }
@@ -133,6 +138,7 @@ public final class SuperSteamWebActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        pendingStoreUrl = null;
         if (web != null && web.canGoBack()) {
             status.setVisibility(View.GONE);
             web.goBack();
@@ -171,6 +177,7 @@ public final class SuperSteamWebActivity extends Activity {
     private void addWebControls(ViewGroup controls) {
         forward = button("→", "Forward", () -> {
             if (web != null && web.canGoForward()) {
+                pendingStoreUrl = null;
                 status.setVisibility(View.GONE);
                 web.goForward();
             }
@@ -206,9 +213,14 @@ public final class SuperSteamWebActivity extends Activity {
     }
 
     private void refresh() {
-        if (signingIn) return;
-        if (!signedIn || web == null || loginPage(web.getUrl())) {
+        if (web == null || account != SuperSteamWebSession.currentAccount()) {
             startSession();
+        } else if (pendingStoreUrl != null) {
+            openStore(pendingStoreUrl);
+        } else if (web.getUrl() == null || SuperSteamWebLibrary.owns(web.getUrl())) {
+            loadLibrary();
+        } else if (!signedIn && lastStoreUrl != null) {
+            openStore(lastStoreUrl);
         } else {
             status.setVisibility(View.GONE);
             web.reload();
@@ -216,18 +228,79 @@ public final class SuperSteamWebActivity extends Activity {
     }
 
     private void startSession() {
-        int attempt = ++sessionGeneration;
-        long requestedAccount = SuperSteamWebSession.currentAccount();
-        account = requestedAccount;
+        sessionGeneration++;
+        account = SuperSteamWebSession.currentAccount();
         signedIn = false;
-        signingIn = requestedAccount > 0;
+        signingIn = false;
+        loadingLibrary = false;
+        pendingStoreUrl = null;
+        lastStoreUrl = null;
+        library = null;
         destroyWeb();
         clearOwnedCookies();
-        if (!signingIn) {
-            showStatus("Sign in to Steam in GameHub to open your web library.");
+        if (account <= 0) {
+            showStatus("Sign in to Steam in GameHub to open your library.");
             return;
         }
-        showStatus("Connecting to Steam…");
+        try {
+            createWeb();
+            loadLibrary();
+        } catch (RuntimeException exception) {
+            destroyWeb();
+            showStatus("Could not start Android WebView. Tap Refresh to retry.");
+        }
+    }
+
+    private void loadLibrary() {
+        if (loadingLibrary) return;
+        loadingLibrary = true;
+        int attempt = sessionGeneration;
+        long requestedAccount = account;
+        if (library == null) showStatus("Loading Steam library…");
+        LIBRARY_WORK.execute(() -> {
+            SuperSteamWebLibrary result = null;
+            try {
+                result = SuperSteamWebLibrary.load(requestedAccount);
+            } catch (Exception ignored) {
+                // Account data stays out of logs.
+            }
+            SuperSteamWebLibrary loaded = result;
+            runOnUiThread(() -> {
+                if (web == null || isFinishing() || isDestroyed() || sessionGeneration != attempt) return;
+                if (requestedAccount != SuperSteamWebSession.currentAccount()) {
+                    startSession();
+                    return;
+                }
+                loadingLibrary = false;
+                String url = web.getUrl();
+                boolean libraryVisible = url == null || SuperSteamWebLibrary.owns(url);
+                if (loaded == null) {
+                    if (libraryVisible) showStatus("Could not load your Steam library. Tap Refresh to retry.");
+                    return;
+                }
+                library = loaded;
+                if (url == null) {
+                    status.setVisibility(View.GONE);
+                    web.loadUrl(SuperSteamWebLibrary.HOME);
+                } else if (libraryVisible && pendingStoreUrl == null) {
+                    status.setVisibility(View.GONE);
+                    web.reload();
+                }
+            });
+        });
+    }
+
+    private void openStore(String url) {
+        pendingStoreUrl = url;
+        if (signedIn) {
+            loadStore();
+            return;
+        }
+        if (signingIn) return;
+        signingIn = true;
+        showStatus("Connecting to the Steam Store…");
+        int attempt = sessionGeneration;
+        long requestedAccount = account;
         SESSION_WORK.execute(() -> {
             String token = null;
             try {
@@ -252,14 +325,8 @@ public final class SuperSteamWebActivity extends Activity {
         }
         if (accessToken == null || accessToken.isEmpty()) {
             signingIn = false;
+            if (pendingStoreUrl == null) return;
             showStatus("Steam web sign-in failed. Tap Refresh to retry.");
-            return;
-        }
-        try {
-            createWeb();
-        } catch (RuntimeException exception) {
-            signingIn = false;
-            showStatus("Could not start Android WebView. Tap Refresh to retry.");
             return;
         }
         loginCookie = COOKIE_NAME + "=" + Uri.encode(requestedAccount + "||" + accessToken);
@@ -275,8 +342,7 @@ public final class SuperSteamWebActivity extends Activity {
         if (index == COOKIE_ORIGINS.length * 2) {
             signingIn = false;
             signedIn = true;
-            status.setVisibility(View.GONE);
-            web.loadUrl(LIBRARY);
+            if (pendingStoreUrl != null) loadStore();
             return;
         }
         boolean authentication = (index % 2 == 0);
@@ -288,9 +354,18 @@ public final class SuperSteamWebActivity extends Activity {
             } else if (currentAttempt(attempt, requestedAccount)) {
                 signingIn = false;
                 clearOwnedCookies();
-                showStatus("Steam web sign-in failed. Tap Refresh to retry.");
+                if (pendingStoreUrl != null) showStatus("Steam web sign-in failed. Tap Refresh to retry.");
             }
         });
+    }
+
+    private void loadStore() {
+        String url = pendingStoreUrl;
+        pendingStoreUrl = null;
+        lastStoreUrl = url;
+        status.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        web.loadUrl(url);
     }
 
     private void clearOwnedCookies() {
@@ -371,22 +446,32 @@ public final class SuperSteamWebActivity extends Activity {
     }
 
     private boolean nativeAction(WebView view, WebResourceRequest request) {
-        if (!request.isForMainFrame() || !request.hasGesture() || !signedIn || openingGame
+        if (!request.isForMainFrame() || !request.hasGesture() || openingGame
                 || account != SuperSteamWebSession.currentAccount()) return true;
         String destination = request.getUrl().toString();
-        Matcher steamPage = STEAM_PAGE.matcher(destination);
-        if (steamPage.matches()) {
-            long id = Long.parseLong(steamPage.group(2));
-            if (id <= Integer.MAX_VALUE) {
-                String domain = "store".equals(steamPage.group(1)) ? STORE : COMMUNITY;
-                view.loadUrl("https://" + domain + "/app/" + id + "/");
+        String current = view.getUrl();
+        if (current == null) return true;
+        Uri page = Uri.parse(current);
+        int id = parseId(STEAM_ACTION.matcher(destination));
+        if (SuperSteamWebLibrary.owns(page)) {
+            SuperSteamWebLibrary currentLibrary = library;
+            if (id > 0 && id == SuperSteamWebLibrary.appId(page) && currentLibrary != null) {
+                String title = currentLibrary.games.get(id);
+                if (title != null) openGame(view, id, title);
             }
             return true;
         }
-        int id = parseId(STEAM_ACTION.matcher(destination));
-        String current = view.getUrl();
-        if (id <= 0 || current == null) return true;
-        Uri page = Uri.parse(current);
+        if (!signedIn) return true;
+        Matcher steamPage = STEAM_PAGE.matcher(destination);
+        if (steamPage.matches()) {
+            long targetId = Long.parseLong(steamPage.group(2));
+            if (targetId <= Integer.MAX_VALUE) {
+                String domain = "store".equals(steamPage.group(1)) ? STORE : COMMUNITY;
+                view.loadUrl("https://" + domain + "/app/" + targetId + "/");
+            }
+            return true;
+        }
+        if (id <= 0) return true;
         if (gameAppId(page) != id) {
             if (!trusted(page) || !COMMUNITY.equals(page.getHost())
                     || page.getPath() == null || !page.getPath().matches(".*/games/?")) return true;
@@ -394,21 +479,33 @@ public final class SuperSteamWebActivity extends Activity {
         String title = view.getTitle();
         if (title == null || title.isEmpty() || gameAppId(page) != id) title = "Steam app " + id;
         else title = title.replaceFirst("^Steam Community\\s*::\\s*", "").replaceFirst("\\s+on Steam$", "").trim();
+        openGame(view, id, title);
+        return true;
+    }
+
+    private void openGame(WebView view, int id, String title) {
         openingGame = true;
         SuperSteamWebActions.open(this, account, id, title);
         // Allow another attempt if GameHub could not open the details activity.
         view.postDelayed(() -> openingGame = false, 800);
-        return true;
     }
 
     private void updatePageAction(String url) {
         if (web == null || url == null || !url.equals(web.getUrl())) return;
-        int id = gameAppId(Uri.parse(url));
+        Uri uri = Uri.parse(url);
+        boolean local = SuperSteamWebLibrary.owns(uri);
+        int id = local ? SuperSteamWebLibrary.appId(uri) : gameAppId(uri);
         if (id <= 0) return;
         boolean installed = SuperSteamWebActions.installed(id);
         String label = JSONObject.quote(installed ? "Play" : "Install");
         String href = JSONObject.quote("steam://" + (installed ? "run/" : "install/") + id);
         String urlLiteral = JSONObject.quote(url);
+        if (local) {
+            web.evaluateJavascript("(function(){if(location.href!==" + urlLiteral + ")return;"
+                + "const button=document.getElementById('super-gamehub-action');if(!button)return;"
+                + "button.href=" + href + ";button.textContent=" + label + ";})()", null);
+            return;
+        }
         web.evaluateJavascript("(function(){"
             + "if(location.href!==" + urlLiteral + ")return;"
             + "const label=" + label + ", href=" + href + ";"
@@ -437,6 +534,17 @@ public final class SuperSteamWebActivity extends Activity {
 
     private final class SteamPages extends WebViewClient {
         @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (!SuperSteamWebLibrary.owns(request.getUrl())) return null;
+            SuperSteamWebLibrary currentLibrary = library;
+            if (request.isForMainFrame() && "GET".equals(request.getMethod()) && currentLibrary != null
+                    && account == SuperSteamWebSession.currentAccount()) {
+                return currentLibrary.page(request.getUrl());
+            }
+            return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+        }
+
+        @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri destination = request.getUrl();
             if (request.isForMainFrame() && account != SuperSteamWebSession.currentAccount()) {
@@ -446,12 +554,31 @@ public final class SuperSteamWebActivity extends Activity {
                 return true;
             }
             if ("steam".equals(destination.getScheme())) return nativeAction(view, request);
-            if (request.isForMainFrame()) return !trusted(destination);
+            if (request.isForMainFrame()) {
+                boolean fromLibrary = SuperSteamWebLibrary.owns(view.getUrl());
+                if (SuperSteamWebLibrary.owns(destination)) {
+                    if (fromLibrary) {
+                        pendingStoreUrl = null;
+                        status.setVisibility(View.GONE);
+                    }
+                    return !fromLibrary;
+                }
+                if (!trusted(destination)) return true;
+                if (fromLibrary && !signedIn) {
+                    if (request.hasGesture() && STORE.equals(destination.getHost())) openStore(destination.toString());
+                    return true;
+                }
+                if (STORE.equals(destination.getHost()) && !loginPage(destination.toString())) {
+                    lastStoreUrl = destination.toString();
+                }
+                return false;
+            }
             return !"https".equals(destination.getScheme());
         }
 
         @Override
         public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+            if (view != web) return;
             forward.setEnabled(view.canGoForward());
             updatePageAction(url);
         }
@@ -460,10 +587,13 @@ public final class SuperSteamWebActivity extends Activity {
         public void onPageFinished(WebView view, String url) {
             if (view != web || !url.equals(view.getUrl())) return;
             forward.setEnabled(view.canGoForward());
-            if (loginPage(url)) {
+            if (SuperSteamWebLibrary.owns(url)) {
+                view.setVisibility(View.VISIBLE);
+                updatePageAction(url);
+            } else if (loginPage(url)) {
                 signedIn = false;
                 view.setVisibility(View.INVISIBLE);
-                showStatus("Steam could not open your signed-in library. Tap Refresh to retry.");
+                showStatus("Steam could not open the signed-in Store. Tap Refresh to retry.");
             } else {
                 updatePageAction(url);
             }
@@ -487,7 +617,9 @@ public final class SuperSteamWebActivity extends Activity {
 
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            if (view == web) destroyWeb();
+            if (view != web) return true;
+            sessionGeneration++;
+            destroyWeb();
             signedIn = false;
             signingIn = false;
             showStatus("Steam Web closed. Tap Refresh to reopen it.");
