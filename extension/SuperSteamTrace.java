@@ -83,7 +83,13 @@ public final class SuperSteamTrace {
         } catch (Exception e) { record(true,"debug button install failed: "+e.getClass().getSimpleName()); }
     }
     static void showDebug(Context context) {
+        android.widget.LinearLayout content = new android.widget.LinearLayout(context);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        Button clearButton = new Button(context);
+        clearButton.setText("Clear Steam debug log");
+        content.addView(clearButton);
         ScrollView scroll = new ScrollView(context);
+        content.addView(scroll);
         TextView text = new TextView(context);
         text.setTextSize(12);
         text.setTypeface(Typeface.MONOSPACE);
@@ -92,11 +98,15 @@ public final class SuperSteamTrace {
         text.setPadding(pad,pad,pad,pad);
         text.setText(snapshot());
         scroll.addView(text);
+        clearButton.setOnClickListener(v -> {
+            clear();
+            text.setText(snapshot());
+        });
         AlertDialog dialog = new AlertDialog.Builder(context)
             .setTitle("Steam debug log")
-            .setView(scroll)
+            .setView(content)
             .setPositiveButton("Copy",null)
-            .setNeutralButton("Clear",null)
+            .setNeutralButton("Logcat",null)
             .setNegativeButton("Close",null)
             .create();
         dialog.setOnShowListener(d -> {
@@ -109,7 +119,7 @@ public final class SuperSteamTrace {
                 }
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                clear(); text.setText(snapshot());
+                SuperSteamLogcat.show(context);
             });
         });
         dialog.show();
