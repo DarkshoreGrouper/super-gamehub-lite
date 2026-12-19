@@ -180,19 +180,8 @@ jobs:
             cat output/SIGNING.txt
           } > output/BASELINE.txt
 
-      - name: Upload baseline APK
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: Super-Gamehub-Lite-${{ env.SUPER_VERSION_NAME }}
-          path: |
-            output/Super-Gamehub-Lite-${{ env.SUPER_VERSION_NAME }}.apk
-            output/SHA256SUMS
-            output/BASELINE.txt
-            output/SIGNING.txt
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Publish signed APK release
+        id: publish_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -205,11 +194,25 @@ jobs:
             gh release create "$tag" "$apk" output/SHA256SUMS output/BASELINE.txt output/SIGNING.txt --target "$GITHUB_SHA" --title "Super GameHub Lite ${SUPER_VERSION_NAME}" --notes "Automatically built and signature-verified from commit $GITHUB_SHA." --repo "$GITHUB_REPOSITORY"
           fi
 
+      - name: Keep signed APK if release publishing fails
+        if: ${{ failure() && steps.publish_release.outcome == 'failure' && !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: Super-Gamehub-Lite-${{ env.SUPER_VERSION_NAME }}
+          path: |
+            output/Super-Gamehub-Lite-${{ env.SUPER_VERSION_NAME }}.apk
+            output/SHA256SUMS
+            output/BASELINE.txt
+            output/SIGNING.txt
+          if-no-files-found: error
+          retention-days: 3
+
       # Regenerate patches from the built APK and compare against repo.
       # Detects patches that apply with fuzz/offset but aren't canonical.
       # If drifted, uploads refreshed patches as a downloadable artifact.
       - name: Refresh patches from built APK
         id: refresh
+        if: ${{ !cancelled() && (success() || steps.publish_release.outcome == 'failure') }}
         run: |
           cp -r patches/ /tmp/repo-patches/
 
@@ -230,7 +233,7 @@ jobs:
           fi
 
       - name: Upload refreshed patches
-        if: steps.refresh.outputs.status == 'drifted'
+        if: ${{ !cancelled() && steps.refresh.outputs.status == 'drifted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: refreshed-patches
